@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  checks: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -77,11 +78,37 @@ jobs:
 
       - name: Build (Minecraft ${{ matrix.minecraft }})
         run: |
+          set -o pipefail
           ./gradlew build --no-daemon --stacktrace \
             -Pminecraft_version=${{ matrix.minecraft }} \
             -Pfabric_api_version=${{ matrix.fabricApi }} \
             -Pjava_release=${{ matrix.java }} \
-            -Pcompat=${{ matrix.compat }}
+            -Pcompat=${{ matrix.compat }} \
+            2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      # A failed build has to be understandable without downloading the job log,
+      # so the interesting part of it is also published as a check run.
+      - name: Publish failure diagnostics
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/gradle.log"
+          [ -f "$log" ] || exit 0
+          text="$(grep -E 'error:|What went wrong|Could not resolve|FAILURE:|Caused by:|> Could not' "$log" | head -n 60 || true)"
+          [ -n "$text" ] || text="$(tail -n 40 "$log")"
+          jq -n \
+            --arg sha "$GITHUB_SHA" \
+            --arg name "Wayline build diagnostics (Minecraft ${{ matrix.minecraft }})" \
+            --arg title "Build failed for Minecraft ${{ matrix.minecraft }}" \
+            --arg text "$text" \
+            '{name: $name, head_sha: $sha, status: "completed", conclusion: "failure",
+              output: {title: $title, summary: "The part of the Gradle log that explains the failure", text: $text}}' \
+            > "$RUNNER_TEMP/check.json"
+          gh api -X POST "repos/${{ github.repository }}/check-runs" \
+            -H "Accept: application/vnd.github+json" \
+            --input "$RUNNER_TEMP/check.json" > /dev/null
 
       - name: Upload jar
         uses: actions/upload-artifact@v4
