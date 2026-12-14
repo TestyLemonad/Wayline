@@ -26,3 +26,6 @@ Thumbs.db
 # Logs
 *.log
 logs/
+
+# Node tooling used only for local YAML checks
+node_modules/

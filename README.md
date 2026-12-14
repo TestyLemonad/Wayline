@@ -100,7 +100,8 @@ while read -r mc api java; do
 done
 ```
 
-Готовые файлы: `build/libs/wayline-<версия>+<MC>.jar`.
+Готовые файлы: `build/libs/Wayline-<версия мода>-fabric-<версия Minecraft>.jar`
+(рядом — такой же `-sources.jar`).
 
 ### Поддерживаемые версии
 
@@ -120,9 +121,11 @@ Fabric Loader: 0.20.1, Loom 1.19, Gradle 9.8.2. Начиная с Minecraft 26.1
 
 1. **Ручной запуск** (`workflow_dispatch`) — собирает все версии из `gradle/versions.json`
    и выкладывает `.jar` в артефакты Actions, релиз не создаётся.
-2. **Пуш, меняющий `version.json`** (`on.push.paths: ['version.json']`) — собирает те же
-   версии и после успешной сборки создаёт GitHub Release с тегом `v<версия>` и всеми
-   `.jar` (по одному на версию игры).
+2. **Пуш в `main`, меняющий `version.json`** (`on.push.branches: [main]`,
+   `paths: ['version.json']`) — собирает те же версии и после успешной сборки создаёт
+   GitHub Release с тегом `v<версия>` и всеми `.jar` (по одному на версию игры).
+   Именно `main`: пока правка `version.json` лежит в ветке или в пул-реквесте, релиз не
+   создаётся — он появляется только после мёржа.
 
 Если сборка упала, причина (строки `error:`, `What went wrong`, `Could not resolve`) 
 публикуется отдельным check run, так что лог джобы скачивать не обязательно. Версии Xaero,

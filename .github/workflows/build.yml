@@ -3,12 +3,16 @@ name: Build
 # Two ways to run this workflow:
 #   * by hand (workflow_dispatch): every supported Minecraft version is built and
 #     the jars are uploaded as GitHub Actions artifacts. No release is created.
-#   * by pushing version.json: the same matrix runs, and when every jar built,
-#     a GitHub Release is created with the tag and name taken from version.json
-#     and every jar attached to it.
+#   * by merging a version.json change into main: the same matrix runs, and when
+#     every jar built, a GitHub Release is created with the tag and name taken
+#     from version.json and every jar attached to it. Only main releases: a
+#     version bump sitting on a branch must not publish anything before the pull
+#     request is merged.
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - 'version.json'
 
@@ -113,8 +117,8 @@ jobs:
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
-          name: wayline-${{ matrix.minecraft }}
-          path: build/libs/wayline-*.jar
+          name: Wayline-${{ matrix.minecraft }}
+          path: build/libs/*.jar
           if-no-files-found: error
 
   release:

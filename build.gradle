@@ -34,10 +34,13 @@ if (compatName == null) {
 }
 
 group = project.property('group')
-version = "${modVersion}+${minecraftVersion}"
+// The jar name carries both versions: Wayline-<mod version>-fabric-<Minecraft version>
+// . The mod version alone is the project version, the game version is the jar's
+// classifier, so the internal metadata stays clean and the files stay apart.
+version = modVersion
 
 base {
-	archivesName = 'wayline'
+	archivesName = 'Wayline'
 }
 
 repositories {
@@ -125,9 +128,17 @@ tasks.register('printMinecraftVersion') {
 }
 
 jar {
+	archiveClassifier = "fabric-${minecraftVersion}"
+
 	from('LICENSE') {
 		rename { "${it}_wayline" }
 	}
+}
+
+// The sources jar needs the game version too, otherwise the four versions of one
+// release would overwrite each other.
+tasks.named('sourcesJar') {
+	archiveClassifier = "fabric-${minecraftVersion}-sources"
 }
 
 publishing {
