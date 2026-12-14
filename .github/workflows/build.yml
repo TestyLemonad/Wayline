@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
           log="$RUNNER_TEMP/gradle.log"
           [ -f "$log" ] || exit 0
-          text="$(grep -E 'error:|What went wrong|Could not resolve|FAILURE:|Caused by:|^e: ' "$log" | head -n 300 || true)"
+          text="$(grep -A4 -E 'error:|What went wrong|Could not resolve|FAILURE:|Caused by:' "$log" | head -n 700 || true)"
           if [ -z "$text" ]; then
             text="$(tail -n 150 "$log")"
           fi
