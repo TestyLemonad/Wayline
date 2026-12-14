@@ -99,6 +99,40 @@ jobs:
           if [ -z "$text" ]; then
             text="$(tail -n 150 "$log")"
           fi
+          # Temporary: dump the exact signatures available in this version so the
+          # API names can be confirmed from the check run output.
+          CACHE="$HOME/.gradle/caches"
+          DEP_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
+          MC_CP="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei 'minecraft|fabric-loader|guava|datafixerupper' | tr '\n' ':')"
+          FABRIC_CP="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei 'fabric-api|fabric-rendering|fabric-lifecycle|fabric-key' | tr '\n' ':')"
+          dump() { local cp="$1" label="$2"; shift 2; for cls in "$@"; do echo "===== [$label] $cls"; javap -classpath "$cp" -p "$cls" 2>&1 | head -n 45; done; }
+          {
+            echo "########## DEFAULT"
+            dump "$FABRIC_CP" fabric \
+              net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents \
+              'net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents$CollectSubmits' \
+              net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext \
+              net.minecraft.client.renderer.SubmitNodeCollector | grep -Ei "=====|submit|interface|class " | head -n 40
+            dump "$MC_CP" mc net.minecraft.resources.ResourceKey | head -n 30
+            dump "$MC_CP" mc net.minecraft.world.level.block.state.BlockState | grep -Ei "solid|motion|collision|air\(|fluid|blocks" | head -n 25
+            dump "$MC_CP" mc net.minecraft.client.player.LocalPlayer | grep -Ei "message|chat|overlay|send" | head -n 25
+            dump "$MC_CP" mc net.minecraft.world.entity.player.Player | grep -Ei "message|chat|overlay|send" | head -n 25
+            dump "$MC_CP" mc net.minecraft.client.KeyMapping | grep -E "KeyMapping\(" | head -n 12
+            dump "$MC_CP" mc net.minecraft.client.gui.Hud | grep -Ei "overlay|message" | head -n 15
+            dump "$MC_CP" mc net.minecraft.client.Minecraft | grep -Ei "gameDirectory|getCurrentServer|LocalPlayer player|ClientLevel level" | head -n 15
+            dump "$MC_CP" mc net.minecraft.world.level.Level | grep -Ei "getMinY|getHeight|hasChunk|dimension\(" | head -n 15
+            dump "$DEP_CP" xaero \
+              xaero.hud.minimap.element.render.MinimapElementRenderer \
+              xaero.hud.minimap.element.render.MinimapElementGraphics \
+              xaero.hud.minimap.element.render.MinimapElementRenderInfo \
+              xaero.hud.minimap.element.render.MinimapElementRenderLocation | head -n 80
+          } > "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt" 2>&1 || true
+          if [ -f "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt" ]; then
+            text="$text
+
+$(cat "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt")"
+          fi
+
           jq -n \
             --arg name "Wayline diagnostics (Minecraft ${{ matrix.minecraft }})" \
             --arg sha "$GITHUB_SHA" \
