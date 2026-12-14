@@ -105,6 +105,8 @@ jobs:
           CP="$(paste -sd: "$RUNNER_TEMP/cp.txt")"
           XAERO_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
           {
+            echo "########## ERRORS"
+            grep -A6 -E 'error:|What went wrong|Could not resolve|FAILURE:' "$log" | head -n 200 || true
             echo "########## SIGNATURES"
             echo "--- xaero jars"; echo "$XAERO_CP" | tr ':' '\n' | sed 's|.*/||'
             echo "--- level context"; for c in LevelRenderContext LevelSubmitContext LevelRenderEvents\$CollectSubmits; do javap -classpath "$CP" -p "net.fabricmc.fabric.api.client.rendering.v1.level.$c" 2>&1 | head -n 8; done
