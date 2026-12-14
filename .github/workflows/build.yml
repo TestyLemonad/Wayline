@@ -1,0 +1,154 @@
+name: Build
+
+# Two ways to run this workflow:
+#   * by hand (workflow_dispatch): every supported Minecraft version is built and
+#     the jars are uploaded as GitHub Actions artifacts. No release is created.
+#   * by pushing version.json: the same matrix runs, and when every jar built,
+#     a GitHub Release is created with the tag and name taken from version.json
+#     and every jar attached to it.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'version.json'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: Read version and matrix
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      matrix: ${{ steps.read.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version.json and gradle/versions.json
+        id: read
+        run: |
+          set -euo pipefail
+
+          # version.json holds exactly one line: the version number, nothing else.
+          version="$(head -n 1 version.json | tr -d '[:space:]')"
+          if [ -z "$version" ]; then
+            echo "::error file=version.json::version.json is empty; it must contain only the version number"
+            exit 1
+          fi
+
+          matrix="$(jq -c '{include: [.targets[] | {minecraft: .minecraft, fabricApi: .fabricApi, java: .java}]}' gradle/versions.json)"
+          if [ "$(echo "$matrix" | jq '.include | length')" -eq 0 ]; then
+            echo "::error file=gradle/versions.json::no build targets configured"
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+          echo "Wayline $version will be built for:"
+          echo "$matrix" | jq -r '.include[] | "  Minecraft \(.minecraft) (Fabric API \(.fabricApi), Java \(.java))"'
+
+  build:
+    name: Build for Minecraft ${{ matrix.minecraft }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build (Minecraft ${{ matrix.minecraft }})
+        run: >
+          ./gradlew build --no-daemon --stacktrace
+          -Pminecraft_version=${{ matrix.minecraft }}
+          -Pfabric_api_version=${{ matrix.fabricApi }}
+          -Pjava_release=${{ matrix.java }}
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayline-${{ matrix.minecraft }}
+          path: |
+            build/libs/wayline-*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish GitHub release
+    needs: [prepare, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download every built jar
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect release files
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          find artifacts -type f -name 'wayline-*.jar' ! -name '*-sources.jar' -exec cp {} release/ \;
+          count="$(find release -type f -name '*.jar' | wc -l)"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no jars were built"
+            exit 1
+          fi
+          echo "Release files:"
+          ls -l release
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+
+          {
+            echo "Wayline ${VERSION}"
+            echo
+            echo "Smart route navigator for Xaero's Minimap waypoints: A* on a worker thread,"
+            echo "player state aware (elytra, jumps, ladders, swimming), a 3D route in the world"
+            echo "and the route drawn on Xaero's Minimap and World Map."
+            echo
+            echo "Choose the jar that matches your Minecraft version:"
+            echo
+            for jar in release/*.jar; do
+              echo "- \`$(basename "$jar")\`"
+            done
+            echo
+            echo "Requires Fabric Loader, Fabric API and (for waypoints) Xaero's Minimap."
+          } > notes.md
+
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" release/*.jar --clobber
+            gh release edit "$tag" --title "Wayline ${VERSION}" --notes-file notes.md
+          else
+            gh release create "$tag" release/*.jar \
+              --title "Wayline ${VERSION}" \
+              --notes-file notes.md \
+              --target "$GITHUB_SHA"
+          fi

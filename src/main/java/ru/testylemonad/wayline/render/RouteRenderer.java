@@ -1,0 +1,190 @@
+package ru.testylemonad.wayline.render;
+
+import java.util.List;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.world.phys.Vec3;
+
+import ru.testylemonad.wayline.config.WaylineConfig;
+import ru.testylemonad.wayline.nav.Navigation;
+import ru.testylemonad.wayline.nav.Route;
+import ru.testylemonad.wayline.nav.RoutePoint;
+
+/**
+ * Draws the route as a glowing ribbon in the world.
+ *
+ * <p>Geometry is submitted through Fabric's level render event, which is the
+ * same hook Sodium and Lithium keep working with, and every vertex is computed
+ * here from an immutable route - no world access, no chunk access, no state
+ * changes, so the renderer stays compatible with renderer replacement mods.
+ *
+ * <p>The ribbon is a pair of quads per segment (one horizontal, one vertical),
+ * which reads as a solid line from any angle without needing billboard maths,
+ * plus small cubes along the route and a beam over the destination.
+ */
+public final class RouteRenderer {
+	private static final int PATH_COLOR = 0xC035E0C8;
+	private static final int PATH_COLOR_FAR = 0x4035E0C8;
+	private static final int GOAL_COLOR = 0xE0FFD54A;
+	private static final double GOAL_BEAM_WIDTH = 0.14D;
+
+	private RouteRenderer() {
+	}
+
+	public static void register() {
+		LevelRenderEvents.COLLECT_SUBMITS.register(RouteRenderer::collectSubmits);
+	}
+
+	private static void collectSubmits(LevelSubmitContext context) {
+		WaylineConfig config = WaylineConfig.get();
+		Navigation navigation = Navigation.get();
+
+		if (!config.enabled || !config.render3DRoute || !navigation.isNavigating()) {
+			return;
+		}
+
+		Route route = navigation.route();
+
+		if (route == null || !route.dimension().equals(navigation.dimension())) {
+			return;
+		}
+
+		Vec3 camera = context.levelState().cameraRenderState.pos;
+		PoseStack pose = context.poseStack();
+		pose.pushPose();
+
+		try {
+			pose.translate(-camera.x, -camera.y, -camera.z);
+			context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugFilledBox(),
+					(matrix, buffer) -> drawRoute(matrix, buffer, route, config, camera));
+		} finally {
+			pose.popPose();
+		}
+	}
+
+	private static void drawRoute(PoseStack.Pose pose, VertexConsumer buffer, Route route, WaylineConfig config, Vec3 camera) {
+		List<RoutePoint> points = route.points();
+		double maxDistanceSquared = config.renderDistance * config.renderDistance;
+		double width = config.routeWidth;
+		int size = points.size();
+
+		for (int i = 0; i < size - 1; i++) {
+			RoutePoint from = points.get(i);
+			RoutePoint to = points.get(i + 1);
+
+			if (distanceSquared(camera, from) > maxDistanceSquared && distanceSquared(camera, to) > maxDistanceSquared) {
+				continue;
+			}
+
+			int color = i + 1 < size * 3 / 4 ? PATH_COLOR : PATH_COLOR_FAR;
+			drawRibbon(pose, buffer, from, to, width, color);
+		}
+
+		// Small cubes so the route is visible even when a segment is seen edge on.
+		double spacing = config.markerSpacing;
+		double travelled = 0.0D;
+		double nextMarker = spacing;
+
+		for (int i = 1; i < size; i++) {
+			RoutePoint previous = points.get(i - 1);
+			RoutePoint current = points.get(i);
+			travelled += previous.distanceTo(current);
+
+			if (travelled < nextMarker) {
+				continue;
+			}
+
+			nextMarker += spacing;
+
+			if (distanceSquared(camera, current) > maxDistanceSquared) {
+				continue;
+			}
+
+			drawBox(pose, buffer, current.x() - 0.14D, current.y() - 0.14D, current.z() - 0.14D,
+					current.x() + 0.14D, current.y() + 0.14D, current.z() + 0.14D, PATH_COLOR);
+		}
+
+		// Destination beam.
+		RoutePoint end = points.get(size - 1);
+		double beam = config.goalBeamHeight;
+
+		if (beam > 0.0D && distanceSquared(camera, end) <= maxDistanceSquared) {
+			double x = end.x();
+			double y = end.y();
+			double z = end.z();
+			double half = GOAL_BEAM_WIDTH;
+			drawQuad(pose, buffer,
+					x - half, y, z, x + half, y, z, x + half, y + beam, z, x - half, y + beam, z, GOAL_COLOR);
+			drawQuad(pose, buffer,
+					x, y, z - half, x, y, z + half, x, y + beam, z + half, x, y + beam, z - half, GOAL_COLOR);
+			drawBox(pose, buffer, x - 0.22D, y - 0.22D, z - 0.22D, x + 0.22D, y + 0.22D, z + 0.22D, GOAL_COLOR);
+		}
+	}
+
+	/** One horizontal and one vertical quad along a segment. */
+	private static void drawRibbon(PoseStack.Pose pose, VertexConsumer buffer, RoutePoint from, RoutePoint to,
+			double width, int color) {
+		double dx = to.x() - from.x();
+		double dy = to.y() - from.y();
+		double dz = to.z() - from.z();
+		double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+		if (length < 1.0E-4D) {
+			return;
+		}
+
+		double offsetX = -dz / length * width;
+		double offsetZ = dx / length * width;
+
+		drawQuad(pose, buffer,
+				from.x() + offsetX, from.y(), from.z() + offsetZ,
+				to.x() + offsetX, to.y(), to.z() + offsetZ,
+				to.x() - offsetX, to.y(), to.z() - offsetZ,
+				from.x() - offsetX, from.y(), from.z() - offsetZ,
+				color);
+
+		drawQuad(pose, buffer,
+				from.x(), from.y() + width, from.z(),
+				to.x(), to.y() + width, to.z(),
+				to.x(), to.y() - width, to.z(),
+				from.x(), from.y() - width, from.z(),
+				color);
+	}
+
+	private static void drawQuad(PoseStack.Pose pose, VertexConsumer buffer,
+			double ax, double ay, double az,
+			double bx, double by, double bz,
+			double cx, double cy, double cz,
+			double dx, double dy, double dz,
+			int color) {
+		buffer.addVertex(pose, (float) ax, (float) ay, (float) az).setColor(color);
+		buffer.addVertex(pose, (float) bx, (float) by, (float) bz).setColor(color);
+		buffer.addVertex(pose, (float) cx, (float) cy, (float) cz).setColor(color);
+		buffer.addVertex(pose, (float) dx, (float) dy, (float) dz).setColor(color);
+	}
+
+	private static void drawBox(PoseStack.Pose pose, VertexConsumer buffer,
+			double x0, double y0, double z0, double x1, double y1, double z1, int color) {
+		// Bottom and top.
+		drawQuad(pose, buffer, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, color);
+		drawQuad(pose, buffer, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, color);
+		// North and south.
+		drawQuad(pose, buffer, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, color);
+		drawQuad(pose, buffer, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, color);
+		// West and east.
+		drawQuad(pose, buffer, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, color);
+		drawQuad(pose, buffer, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, color);
+	}
+
+	private static double distanceSquared(Vec3 camera, RoutePoint point) {
+		double dx = point.x() - camera.x;
+		double dy = point.y() - camera.y;
+		double dz = point.z() - camera.z;
+		return dx * dx + dy * dy + dz * dz;
+	}
+}
