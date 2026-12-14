@@ -130,11 +130,3 @@ publishing {
 		}
 	}
 }
-
-// Temporary helper used by the CI diagnostics step to know exactly which jars the
-// mod compiles against.
-tasks.register('printCompileClasspath') {
-	doLast {
-		configurations.compileClasspath.files.each { println it.absolutePath }
-	}
-}

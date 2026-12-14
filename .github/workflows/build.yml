@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: write
-  checks: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -78,68 +77,18 @@ jobs:
 
       - name: Build (Minecraft ${{ matrix.minecraft }})
         run: |
-          set -o pipefail
           ./gradlew build --no-daemon --stacktrace \
             -Pminecraft_version=${{ matrix.minecraft }} \
             -Pfabric_api_version=${{ matrix.fabricApi }} \
             -Pjava_release=${{ matrix.java }} \
-            -Pcompat=${{ matrix.compat }} \
-            2>&1 | tee "$RUNNER_TEMP/gradle.log"
-
-      # Compiler errors and (temporarily) a signature dump are published as a
-      # check run, so they are readable from the Checks API without logs.
-      - name: Publish build diagnostics
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/gradle.log"
-          [ -f "$log" ] || exit 0
-          CACHE="$HOME/.gradle/caches"
-          ./gradlew -q printCompileClasspath \
-            -Pminecraft_version=${{ matrix.minecraft }} \
-            -Pfabric_api_version=${{ matrix.fabricApi }} \
-            -Pjava_release=${{ matrix.java }} \
-            -Pcompat=${{ matrix.compat }} > "$RUNNER_TEMP/cp.txt" 2>/dev/null || true
-          CP="$(paste -sd: "$RUNNER_TEMP/cp.txt")"
-          XAERO_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
-          {
-            echo "########## ERRORS"
-            grep -A6 -E 'error:|What went wrong|Could not resolve|FAILURE:' "$log" | head -n 200 || true
-            echo "########## SIGNATURES"
-            echo "--- xaero jars"; echo "$XAERO_CP" | tr ':' '\n' | sed 's|.*/||'
-            echo "--- level context"; for c in LevelRenderContext LevelSubmitContext LevelRenderEvents\$CollectSubmits; do javap -classpath "$CP" -p "net.fabricmc.fabric.api.client.rendering.v1.level.$c" 2>&1 | head -n 8; done
-            echo "--- CustomGeometryRenderer"; javap -classpath "$CP" -p 'net.minecraft.client.renderer.SubmitNodeCollector$CustomGeometryRenderer' 2>&1 | head -n 8
-            echo "--- submitCustomGeometry"; javap -classpath "$CP" -p net.minecraft.client.renderer.SubmitNodeCollector 2>&1 | head -n 12
-            echo "--- RenderTypes"; javap -classpath "$CP" -p net.minecraft.client.renderer.rendertype.RenderTypes 2>&1 | grep -Ei "debug|line|quad|strip" | head -n 20
-            echo "--- BlockStateBase solidity"; javap -classpath "$CP" -p 'net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase' 2>&1 | grep -Ei "solid|occlu|motion|collision" | head -n 12
-            echo "--- InputConstants.Type"; javap -classpath "$CP" -p 'com.mojang.blaze3d.platform.InputConstants$Type' 2>&1 | grep "public static final" | head -n 6
-            echo "--- MinimapElementRenderer"; javap -classpath "$XAERO_CP" -p xaero.hud.minimap.element.render.MinimapElementRenderer 2>&1 | grep -E "renderElement|preRender|postRender|shouldRender" | head -n 8
-            echo "--- HudMod api"; javap -classpath "$XAERO_CP" -p xaero.common.HudMod 2>&1 | grep -Ei "getMinimap\(\)|Minimap min" | head -n 5
-          } > "$RUNNER_TEMP/diag.txt" 2>&1 || true
-          text="$(head -c 60000 "$RUNNER_TEMP/diag.txt")"
-          jq -n \
-            --arg name "Wayline diagnostics (Minecraft ${{ matrix.minecraft }})" \
-            --arg sha "$GITHUB_SHA" \
-            --arg title "Gradle diagnostics for Minecraft ${{ matrix.minecraft }}" \
-            --arg text "$text" \
-            '{name: $name, head_sha: $sha, status: "completed", conclusion: "failure",
-              output: {title: $title, summary: "Compiler output and API signatures", text: $text}}' \
-            > "$RUNNER_TEMP/check.json"
-          gh api -X POST "repos/${{ github.repository }}/check-runs" \
-            -H "Accept: application/vnd.github+json" \
-            --input "$RUNNER_TEMP/check.json" > /dev/null
+            -Pcompat=${{ matrix.compat }}
 
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
           name: wayline-${{ matrix.minecraft }}
-          path: |
-            build/libs/wayline-*.jar
-            !build/libs/*-sources.jar
+          path: build/libs/wayline-*.jar
           if-no-files-found: error
-          retention-days: 30
 
   release:
     name: Publish GitHub release
@@ -150,54 +99,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download every built jar
+      - name: Download every jar
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          path: jars
+          merge-multiple: true
 
-      - name: Collect release files
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          find artifacts -type f -name 'wayline-*.jar' ! -name '*-sources.jar' -exec cp {} release/ \;
-          count="$(find release -type f -name '*.jar' | wc -l)"
-          if [ "$count" -eq 0 ]; then
-            echo "::error::no jars were built"
-            exit 1
-          fi
-          echo "Release files:"
-          ls -l release
-
-      - name: Create or update the release
+      - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
+
+          ls -l jars
           tag="v${VERSION}"
 
-          {
-            echo "Wayline ${VERSION}"
-            echo
-            echo "Smart route navigator for Xaero's Minimap waypoints: A* on a worker thread,"
-            echo "player state aware (elytra, jumps, ladders, swimming), a 3D route in the world"
-            echo "and the route drawn on Xaero's Minimap and World Map."
-            echo
-            echo "Choose the jar that matches your Minecraft version:"
-            echo
-            for jar in release/*.jar; do
-              echo "- \`$(basename "$jar")\`"
-            done
-            echo
-            echo "Requires Fabric Loader, Fabric API and (for waypoints) Xaero's Minimap."
-          } > notes.md
-
+          # Re-running the workflow after a cancelled build must not fail on an
+          # existing release: create it when missing, upload the jars either way.
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" release/*.jar --clobber
-            gh release edit "$tag" --title "Wayline ${VERSION}" --notes-file notes.md
+            gh release upload "$tag" jars/*.jar --clobber
           else
-            gh release create "$tag" release/*.jar \
+            gh release create "$tag" jars/*.jar \
               --title "Wayline ${VERSION}" \
-              --notes-file notes.md \
-              --target "$GITHUB_SHA"
+              --target "$GITHUB_SHA" \
+              --notes "Wayline ${VERSION} for every supported Minecraft version. Pick the jar that matches your game version."
           fi
