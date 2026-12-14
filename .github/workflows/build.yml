@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  checks: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -76,11 +77,39 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build (Minecraft ${{ matrix.minecraft }})
-        run: >
-          ./gradlew build --no-daemon --stacktrace
-          -Pminecraft_version=${{ matrix.minecraft }}
-          -Pfabric_api_version=${{ matrix.fabricApi }}
-          -Pjava_release=${{ matrix.java }}
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --stacktrace \
+            -Pminecraft_version=${{ matrix.minecraft }} \
+            -Pfabric_api_version=${{ matrix.fabricApi }} \
+            -Pjava_release=${{ matrix.java }} \
+            2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      # Compiler errors are published as a check run, so they are readable from
+      # the Checks API (and in the pull request) without downloading the logs.
+      - name: Publish build diagnostics
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/gradle.log"
+          [ -f "$log" ] || exit 0
+          text="$(grep -E 'error:|What went wrong|Could not resolve|FAILURE:|Caused by:|^e: ' "$log" | head -n 300 || true)"
+          if [ -z "$text" ]; then
+            text="$(tail -n 150 "$log")"
+          fi
+          jq -n \
+            --arg name "Wayline diagnostics (Minecraft ${{ matrix.minecraft }})" \
+            --arg sha "$GITHUB_SHA" \
+            --arg title "Gradle diagnostics for Minecraft ${{ matrix.minecraft }}" \
+            --arg text "$text" \
+            '{name: $name, head_sha: $sha, status: "completed", conclusion: "failure",
+              output: {title: $title, summary: "Compiler and Gradle output extracted from the build log", text: $text}}' \
+            > "$RUNNER_TEMP/check.json"
+          gh api -X POST "repos/${{ github.repository }}/check-runs" \
+            -H "Accept: application/vnd.github+json" \
+            --input "$RUNNER_TEMP/check.json" > /dev/null
 
       - name: Upload jar
         uses: actions/upload-artifact@v4
