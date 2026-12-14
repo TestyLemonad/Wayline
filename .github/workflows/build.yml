@@ -114,6 +114,19 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             --input "$RUNNER_TEMP/check.json" > /dev/null
 
+      # The artifact and release names are part of what users download, so they are
+      # checked rather than assumed: Wayline-<mod version>-fabric-<Minecraft version>.
+      - name: Check the jar name
+        run: |
+          set -euo pipefail
+          expected="build/libs/Wayline-${{ needs.prepare.outputs.version }}-fabric-${{ matrix.minecraft }}.jar"
+          if [ ! -f "$expected" ]; then
+            echo "::error::expected $expected was not built"
+            ls -l build/libs
+            exit 1
+          fi
+          echo "built $expected"
+
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
