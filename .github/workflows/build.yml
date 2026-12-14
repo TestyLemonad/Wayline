@@ -66,6 +66,9 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # Two at a time: four cold runners started at once make Maven Central answer
+      # 429 Too Many Requests, which loses the build for no reason of ours.
+      max-parallel: 2
       matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
     steps:
       - name: Checkout
