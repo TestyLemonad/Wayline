@@ -85,8 +85,8 @@ jobs:
             -Pjava_release=${{ matrix.java }} \
             2>&1 | tee "$RUNNER_TEMP/gradle.log"
 
-      # Compiler errors are published as a check run, so they are readable from
-      # the Checks API (and in the pull request) without downloading the logs.
+      # Compiler errors and (temporarily) a signature dump are published as a
+      # check run, so they are readable from the Checks API without logs.
       - name: Publish build diagnostics
         if: failure()
         env:
@@ -95,49 +95,32 @@ jobs:
           set -euo pipefail
           log="$RUNNER_TEMP/gradle.log"
           [ -f "$log" ] || exit 0
-          text="$(grep -A4 -E 'error:|What went wrong|Could not resolve|FAILURE:|Caused by:' "$log" | head -n 700 || true)"
-          if [ -z "$text" ]; then
-            text="$(tail -n 150 "$log")"
-          fi
-          # Temporary: dump the exact signatures available in this version so the
-          # API names can be confirmed from the check run output.
           CACHE="$HOME/.gradle/caches"
-          DEP_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
+          MC_JAR="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei '26\.4' | head -n 1)"
           MC_CP="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei 'minecraft|fabric-loader|guava|datafixerupper' | tr '\n' ':')"
           FABRIC_CP="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei 'fabric-api|fabric-rendering|fabric-lifecycle|fabric-key' | tr '\n' ':')"
-          dump() { local cp="$1" label="$2"; shift 2; for cls in "$@"; do echo "===== [$label] $cls"; javap -classpath "$cp" -p "$cls" 2>&1 | head -n 45; done; }
+          XAERO_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
           {
-            echo "########## DEFAULT"
-            dump "$FABRIC_CP" fabric \
-              net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents \
-              'net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents$CollectSubmits' \
-              net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext \
-              net.minecraft.client.renderer.SubmitNodeCollector | grep -Ei "=====|submit|interface|class " | head -n 40
-            dump "$MC_CP" mc net.minecraft.resources.ResourceKey | head -n 30
-            dump "$MC_CP" mc net.minecraft.world.level.block.state.BlockState | grep -Ei "solid|motion|collision|air\(|fluid|blocks" | head -n 25
-            dump "$MC_CP" mc net.minecraft.client.player.LocalPlayer | grep -Ei "message|chat|overlay|send" | head -n 25
-            dump "$MC_CP" mc net.minecraft.world.entity.player.Player | grep -Ei "message|chat|overlay|send" | head -n 25
-            dump "$MC_CP" mc net.minecraft.client.KeyMapping | grep -E "KeyMapping\(" | head -n 12
-            dump "$MC_CP" mc net.minecraft.client.gui.Hud | grep -Ei "overlay|message" | head -n 15
-            dump "$MC_CP" mc net.minecraft.client.Minecraft | grep -Ei "gameDirectory|getCurrentServer|LocalPlayer player|ClientLevel level" | head -n 15
-            dump "$MC_CP" mc net.minecraft.world.level.Level | grep -Ei "getMinY|getHeight|hasChunk|dimension\(" | head -n 15
-            dump "$DEP_CP" xaero \
-              xaero.hud.minimap.element.render.MinimapElementRenderer \
-              xaero.hud.minimap.element.render.MinimapElementGraphics \
-              xaero.hud.minimap.element.render.MinimapElementRenderInfo \
-              xaero.hud.minimap.element.render.MinimapElementRenderLocation | head -n 80
-          } > "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt" 2>&1 || true
-          if [ -f "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt" ]; then
-            text="${text}"$'\n\n'"$(cat "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt")"
-          fi
-
+            echo "########## SIGNATURES"
+            echo "--- jar classes"; unzip -l "$MC_JAR" 2>/dev/null | grep -Ei "SubmitNode|MultiBufferSource|client/gui/Hud\.class|client/gui/Gui\.class|client/renderer/LevelRenderer\.class" | head -n 25
+            echo "--- LevelRenderContext"; javap -classpath "$FABRIC_CP" -p net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -n 30
+            echo "--- InputConstants.Type"; javap -classpath "$MC_CP" -p 'com.mojang.blaze3d.platform.InputConstants$Type' 2>&1 | head -n 25
+            echo "--- Entity messages"; javap -classpath "$MC_CP" -p net.minecraft.world.entity.Entity 2>&1 | grep -Ei "message|chat" | head -n 15
+            echo "--- Player messages"; javap -classpath "$MC_CP" -p net.minecraft.client.player.LocalPlayer 2>&1 | grep -Ei "message|chat|overlay" | head -n 15
+            echo "--- MinimapElementReader"; javap -classpath "$XAERO_CP" -p xaero.hud.minimap.element.render.MinimapElementReader 2>&1 | head -n 40
+            echo "--- MinimapElementRenderProvider"; javap -classpath "$XAERO_CP" -p xaero.hud.minimap.element.render.MinimapElementRenderProvider 2>&1 | head -n 20
+            echo "--- HudMod"; javap -classpath "$XAERO_CP" -p xaero.common.HudMod 2>&1 | grep -Ei "public|INSTANCE|getMinimap" | head -n 25
+            echo "########## ERRORS"
+            grep -A4 -E 'error:|What went wrong|Could not resolve|FAILURE:' "$log" | head -n 120 || true
+          } > "$RUNNER_TEMP/diag.txt" 2>&1 || true
+          text="$(head -c 60000 "$RUNNER_TEMP/diag.txt")"
           jq -n \
             --arg name "Wayline diagnostics (Minecraft ${{ matrix.minecraft }})" \
             --arg sha "$GITHUB_SHA" \
             --arg title "Gradle diagnostics for Minecraft ${{ matrix.minecraft }}" \
             --arg text "$text" \
             '{name: $name, head_sha: $sha, status: "completed", conclusion: "failure",
-              output: {title: $title, summary: "Compiler and Gradle output extracted from the build log", text: $text}}' \
+              output: {title: $title, summary: "Compiler output and API signatures", text: $text}}' \
             > "$RUNNER_TEMP/check.json"
           gh api -X POST "repos/${{ github.repository }}/check-runs" \
             -H "Accept: application/vnd.github+json" \

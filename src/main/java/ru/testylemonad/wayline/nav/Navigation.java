@@ -100,7 +100,7 @@ public final class Navigation {
 			return;
 		}
 
-		String currentDimension = level.dimension().location().toString();
+		String currentDimension = level.dimension().identifier().toString();
 
 		if (!currentDimension.equals(dimension)) {
 			dimension = currentDimension;
@@ -140,8 +140,8 @@ public final class Navigation {
 
 		if (!builder.step(level, config.sampleBudgetPerTick)) {
 			if (config.showActionBar && infoCooldown == 0) {
-				client.player.displayClientMessage(Component.translatable("wayline.hud.planning",
-						displayName(target)), true);
+				client.player.sendSystemMessage(Component.translatable("wayline.hud.planning",
+						displayName(target)));
 				infoCooldown = config.actionBarIntervalTicks;
 			}
 
@@ -231,13 +231,13 @@ public final class Navigation {
 		}
 
 		if (config.showActionBar && infoCooldown == 0) {
-			client.player.displayClientMessage(Component.translatable("wayline.hud.line",
+			client.player.sendSystemMessage(Component.translatable("wayline.hud.line",
 					displayName(target),
 					Math.round(remaining),
 					Route.formatDuration(remaining / Math.max(0.1D, averageSpeed(current, config))),
 					Component.translatable(current.mode() == Route.Mode.ELYTRA
 							? "wayline.message.elytra"
-							: "wayline.message.walking")), true);
+							: "wayline.message.walking")));
 			infoCooldown = config.actionBarIntervalTicks;
 		}
 	}
@@ -411,6 +411,6 @@ public final class Navigation {
 			return;
 		}
 
-		client.player.displayClientMessage(Component.translatable(key, arguments), false);
+		client.player.sendSystemMessage(Component.translatable(key, arguments));
 	}
 }

@@ -72,13 +72,13 @@ public final class XaeroWaypoints {
 			return "dim%1";
 		}
 
-		String path = dimension.location().getPath();
+		String path = dimension.identifier().getPath();
 
 		if (path.startsWith("dimension/")) {
 			path = path.substring("dimension/".length());
 		}
 
-		return "dim%" + dimension.location().getNamespace() + "$" + path;
+		return "dim%" + dimension.identifier().getNamespace() + "$" + path;
 	}
 
 	/** Every waypoint of the current world and dimension, closest first. */

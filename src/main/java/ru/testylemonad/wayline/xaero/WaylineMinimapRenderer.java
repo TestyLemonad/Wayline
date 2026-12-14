@@ -7,7 +7,7 @@ import xaero.hud.minimap.element.render.MinimapElementGraphics;
 import xaero.hud.minimap.element.render.MinimapElementRenderInfo;
 import xaero.hud.minimap.element.render.MinimapElementRenderLocation;
 import xaero.hud.minimap.element.render.MinimapElementRenderer;
-import xaero.lib.client.graphics.XaeroBufferProvider;
+import net.minecraft.client.renderer.MultiBufferSource;
 
 import ru.testylemonad.wayline.config.WaylineConfig;
 import ru.testylemonad.wayline.nav.Navigation;
@@ -39,7 +39,7 @@ public final class WaylineMinimapRenderer extends MinimapElementRenderer<RouteMa
 	@Override
 	public boolean renderElement(RouteMapElement element, boolean highlighted, boolean outOfBounds, double depth,
 			float optionalScale, double partialX, double partialZ, MinimapElementRenderInfo renderInfo,
-			MinimapElementGraphics graphics, XaeroBufferProvider buffers) {
+			MinimapElementGraphics graphics, MultiBufferSource.BufferSource buffers) {
 		float scale = optionalScale > 0.0F ? optionalScale : 1.0F;
 		int half = element.goal() ? GOAL_HALF : PATH_HALF;
 		PoseStack pose = graphics.pose();
@@ -57,12 +57,12 @@ public final class WaylineMinimapRenderer extends MinimapElementRenderer<RouteMa
 	}
 
 	@Override
-	public void preRender(MinimapElementRenderInfo renderInfo, XaeroBufferProvider buffers,
+	public void preRender(MinimapElementRenderInfo renderInfo, MultiBufferSource.BufferSource buffers,
 			MultiTextureRenderTypeRendererProvider renderTypes) {
 	}
 
 	@Override
-	public void postRender(MinimapElementRenderInfo renderInfo, XaeroBufferProvider buffers,
+	public void postRender(MinimapElementRenderInfo renderInfo, MultiBufferSource.BufferSource buffers,
 			MultiTextureRenderTypeRendererProvider renderTypes) {
 	}
 

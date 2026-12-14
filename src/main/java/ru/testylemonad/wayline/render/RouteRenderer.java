@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.Vec3;
 
@@ -40,7 +40,7 @@ public final class RouteRenderer {
 		LevelRenderEvents.COLLECT_SUBMITS.register(RouteRenderer::collectSubmits);
 	}
 
-	private static void collectSubmits(LevelSubmitContext context) {
+	private static void collectSubmits(LevelRenderContext context) {
 		WaylineConfig config = WaylineConfig.get();
 		Navigation navigation = Navigation.get();
 
