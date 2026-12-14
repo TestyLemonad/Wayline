@@ -16,6 +16,16 @@ def minecraftVersion = project.property('minecraft_version').toString()
 def fabricApiVersion = project.property('fabric_api_version').toString()
 def javaRelease = project.property('java_release').toString() as int
 
+// Minecraft's and Fabric's APIs drift between game versions, so the few calls
+// that differ live in src/compat/<name>. Everything else (the route planner, the
+// world sampler, the drawing itself) is shared by every version.
+def compatTargets = new groovy.json.JsonSlurper().parse(rootProject.file('gradle/versions.json')).targets
+def compatName = (findProperty('compat') ?: compatTargets.find { it.minecraft == minecraftVersion }?.compat)?.toString()
+
+if (compatName == null) {
+	throw new GradleException("No compat source set known for Minecraft ${minecraftVersion}; add it to gradle/versions.json")
+}
+
 group = project.property('group')
 version = "${modVersion}+${minecraftVersion}"
 
@@ -48,12 +58,25 @@ dependencies {
 	compileOnly("xaero.minimap:xaerominimap-common-${minecraftVersion}:+") {
 		transitive = false
 	}
+	// Xaero's element rendering takes its own buffer type, which lives in Xaero
+	// Lib. Also compile only: the player's installed Xaero brings it at runtime.
+	compileOnly("xaero.lib:xaerolib-common-${minecraftVersion}:+") {
+		transitive = false
+	}
 }
 
 // Wayline is a client side mod and uses no mixins, so the Loom extension needs
 // no split source sets and no mixin configuration. Keeping it out of the way
 // also keeps the build compatible with Sodium/Lithium style renderer mods,
 // which only ever interact with the game, not with this mod.
+
+sourceSets {
+	main {
+		java {
+			srcDirs = ['src/main/java', "src/compat/${compatName}/java"]
+		}
+	}
+}
 
 java {
 	toolchain {
@@ -79,9 +102,6 @@ processResources {
 		expand version: project.version, minecraft_version: minecraftVersion
 	}
 
-	filesMatching('wayline.version') {
-		expand version: modVersion, minecraft_version: minecraftVersion
-	}
 }
 
 // A small, dependency free way for CI to ask the build what it just produced.

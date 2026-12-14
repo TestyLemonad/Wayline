@@ -43,7 +43,7 @@ jobs:
             exit 1
           fi
 
-          matrix="$(jq -c '{include: [.targets[] | {minecraft: .minecraft, fabricApi: .fabricApi, java: .java}]}' gradle/versions.json)"
+          matrix="$(jq -c '{include: [.targets[] | {minecraft: .minecraft, fabricApi: .fabricApi, java: .java, compat: .compat}]}' gradle/versions.json)"
           if [ "$(echo "$matrix" | jq '.include | length')" -eq 0 ]; then
             echo "::error file=gradle/versions.json::no build targets configured"
             exit 1
@@ -83,6 +83,7 @@ jobs:
             -Pminecraft_version=${{ matrix.minecraft }} \
             -Pfabric_api_version=${{ matrix.fabricApi }} \
             -Pjava_release=${{ matrix.java }} \
+            -Pcompat=${{ matrix.compat }} \
             2>&1 | tee "$RUNNER_TEMP/gradle.log"
 
       # Compiler errors and (temporarily) a signature dump are published as a
@@ -99,7 +100,8 @@ jobs:
           ./gradlew -q printCompileClasspath \
             -Pminecraft_version=${{ matrix.minecraft }} \
             -Pfabric_api_version=${{ matrix.fabricApi }} \
-            -Pjava_release=${{ matrix.java }} > "$RUNNER_TEMP/cp.txt" 2>/dev/null || true
+            -Pjava_release=${{ matrix.java }} \
+            -Pcompat=${{ matrix.compat }} > "$RUNNER_TEMP/cp.txt" 2>/dev/null || true
           CP="$(paste -sd: "$RUNNER_TEMP/cp.txt")"
           XAERO_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
           {

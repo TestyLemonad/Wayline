@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+import ru.testylemonad.wayline.compat.VersionedKeys;
 import ru.testylemonad.wayline.config.WaylineConfig;
 import ru.testylemonad.wayline.nav.Navigation;
 
@@ -28,17 +29,17 @@ public final class WaylineKeybinds {
 
 	public static void register() {
 		navigate = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.navigate", InputConstants.Type.KEYBOARD, InputConstants.KEY_O, CATEGORY));
+				"key.wayline.navigate", VersionedKeys.KEYBOARD, InputConstants.KEY_O, CATEGORY));
 		nextWaypoint = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.next_waypoint", InputConstants.Type.KEYBOARD, InputConstants.KEY_P, CATEGORY));
+				"key.wayline.next_waypoint", VersionedKeys.KEYBOARD, InputConstants.KEY_P, CATEGORY));
 		cancel = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.cancel", InputConstants.Type.KEYBOARD, InputConstants.KEY_L, CATEGORY));
+				"key.wayline.cancel", VersionedKeys.KEYBOARD, InputConstants.KEY_L, CATEGORY));
 		toggleRoute = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.toggle_route", InputConstants.Type.KEYBOARD, InputConstants.KEY_K, CATEGORY));
+				"key.wayline.toggle_route", VersionedKeys.KEYBOARD, InputConstants.KEY_K, CATEGORY));
 		toggleInfo = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.toggle_info", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, CATEGORY));
+				"key.wayline.toggle_info", VersionedKeys.KEYBOARD, InputConstants.KEY_J, CATEGORY));
 		reload = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.reload", InputConstants.Type.KEYBOARD, InputConstants.KEY_R, CATEGORY));
+				"key.wayline.reload", VersionedKeys.KEYBOARD, InputConstants.KEY_R, CATEGORY));
 	}
 
 	public static void handle(Minecraft client) {

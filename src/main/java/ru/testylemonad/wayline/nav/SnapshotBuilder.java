@@ -1,5 +1,6 @@
 package ru.testylemonad.wayline.nav;
 
+import ru.testylemonad.wayline.compat.VersionedTerrain;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -179,7 +180,7 @@ public final class SnapshotBuilder {
 			return BlockKind.DANGER;
 		}
 
-		if (state.blocksMotion()) {
+		if (VersionedTerrain.blocksMovement(state)) {
 			return BlockKind.SOLID;
 		}
 

@@ -1,25 +1,29 @@
 {
-  "comment": "Every Minecraft version Wayline is built for. The Gradle build defaults to the first entry, the GitHub Actions matrix builds all of them. Keep this list in sync with https://meta.fabricmc.net/.",
+  "comment": "Every Minecraft version Wayline is built for. The Gradle build defaults to the first entry, the GitHub Actions matrix builds all of them. \"compat\" names the source set in src/compat that holds the handful of calls whose API differs between game versions. Keep this list in sync with https://meta.fabricmc.net/.",
   "targets": [
     {
       "minecraft": "26.4",
       "fabricApi": "0.169.4+26.4",
-      "java": 25
+      "java": 25,
+      "compat": "26_4"
     },
     {
       "minecraft": "26.3",
       "fabricApi": "0.169.4+26.3",
-      "java": 25
+      "java": 25,
+      "compat": "26_3"
     },
     {
       "minecraft": "26.2",
       "fabricApi": "0.161.2+26.2",
-      "java": 25
+      "java": 25,
+      "compat": "26_2"
     },
     {
       "minecraft": "26.1.2",
       "fabricApi": "0.155.5+26.1.2",
-      "java": 25
+      "java": 25,
+      "compat": "26_1_2"
     }
   ]
 }
