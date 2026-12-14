@@ -104,16 +104,15 @@ jobs:
           XAERO_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
           {
             echo "########## SIGNATURES"
-            echo "--- classpath"; paste -sd' ' "$RUNNER_TEMP/cp.txt" | tr ' ' '\n' | tail -n 15
-            echo "--- where are the level render contexts?"; for j in $(cat "$RUNNER_TEMP/cp.txt"); do unzip -l "$j" 2>/dev/null | grep -E "rendering/v1/level/.*\.class" | sed "s|^|$(basename "$j") |"; done | head -n 25
-            echo "--- MultiBufferSource"; for j in $(cat "$RUNNER_TEMP/cp.txt"); do unzip -l "$j" 2>/dev/null | grep -Ei "MultiBufferSource|SubmitNode" | sed "s|^|$(basename "$j") |"; done | head -n 20
-            echo "--- LevelRenderContext"; javap -classpath "$CP" -p net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -n 30
-            echo "--- LevelSubmitContext"; javap -classpath "$CP" -p net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext 2>&1 | head -n 30
-            echo "--- MultiBufferSource javap"; javap -classpath "$CP" -p net.minecraft.client.renderer.MultiBufferSource 2>&1 | head -n 20
-            echo "--- HudMod getMinimap"; javap -classpath "$XAERO_CP" -p xaero.common.HudMod 2>&1 | grep -Ei "Minimap|getMinimap" | head -n 10
-            echo "--- WorldMap handler"; javap -classpath "$XAERO_CP" -p xaero.map.WorldMap 2>&1 | grep -Ei "mapElementRenderHandler|class " | head -n 10
-            echo "########## ERRORS"
-            grep -A4 -E 'error:|What went wrong|Could not resolve|FAILURE:' "$log" | head -n 120 || true
+            echo "--- xaero jars"; echo "$XAERO_CP" | tr ':' '\n' | sed 's|.*/||'
+            echo "--- level context"; for c in LevelRenderContext LevelSubmitContext LevelRenderEvents\$CollectSubmits; do javap -classpath "$CP" -p "net.fabricmc.fabric.api.client.rendering.v1.level.$c" 2>&1 | head -n 8; done
+            echo "--- CustomGeometryRenderer"; javap -classpath "$CP" -p 'net.minecraft.client.renderer.SubmitNodeCollector$CustomGeometryRenderer' 2>&1 | head -n 8
+            echo "--- submitCustomGeometry"; javap -classpath "$CP" -p net.minecraft.client.renderer.SubmitNodeCollector 2>&1 | head -n 12
+            echo "--- RenderTypes"; javap -classpath "$CP" -p net.minecraft.client.renderer.rendertype.RenderTypes 2>&1 | grep -Ei "debug|line|quad|strip" | head -n 20
+            echo "--- BlockStateBase solidity"; javap -classpath "$CP" -p 'net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase' 2>&1 | grep -Ei "solid|occlu|motion|collision" | head -n 12
+            echo "--- InputConstants.Type"; javap -classpath "$CP" -p 'com.mojang.blaze3d.platform.InputConstants$Type' 2>&1 | grep "public static final" | head -n 6
+            echo "--- MinimapElementRenderer"; javap -classpath "$XAERO_CP" -p xaero.hud.minimap.element.render.MinimapElementRenderer 2>&1 | grep -E "renderElement|preRender|postRender|shouldRender" | head -n 8
+            echo "--- HudMod api"; javap -classpath "$XAERO_CP" -p xaero.common.HudMod 2>&1 | grep -Ei "getMinimap\(\)|Minimap min" | head -n 5
           } > "$RUNNER_TEMP/diag.txt" 2>&1 || true
           text="$(head -c 60000 "$RUNNER_TEMP/diag.txt")"
           jq -n \
