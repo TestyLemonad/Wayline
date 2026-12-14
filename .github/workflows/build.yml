@@ -96,20 +96,22 @@ jobs:
           log="$RUNNER_TEMP/gradle.log"
           [ -f "$log" ] || exit 0
           CACHE="$HOME/.gradle/caches"
-          MC_JAR="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei '26\.4' | head -n 1)"
-          MC_CP="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei 'minecraft|fabric-loader|guava|datafixerupper' | tr '\n' ':')"
-          FABRIC_CP="$(find "$CACHE" -name '*.jar' 2>/dev/null | grep -Ei 'fabric-api|fabric-rendering|fabric-lifecycle|fabric-key' | tr '\n' ':')"
+          ./gradlew -q printCompileClasspath \
+            -Pminecraft_version=${{ matrix.minecraft }} \
+            -Pfabric_api_version=${{ matrix.fabricApi }} \
+            -Pjava_release=${{ matrix.java }} > "$RUNNER_TEMP/cp.txt" 2>/dev/null || true
+          CP="$(paste -sd: "$RUNNER_TEMP/cp.txt")"
           XAERO_CP="$(find "$CACHE/modules-2" -name '*.jar' 2>/dev/null | grep -Ei 'xaero' | tr '\n' ':')"
           {
             echo "########## SIGNATURES"
-            echo "--- jar classes"; unzip -l "$MC_JAR" 2>/dev/null | grep -Ei "SubmitNode|MultiBufferSource|client/gui/Hud\.class|client/gui/Gui\.class|client/renderer/LevelRenderer\.class" | head -n 25
-            echo "--- LevelRenderContext"; javap -classpath "$FABRIC_CP" -p net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -n 30
-            echo "--- InputConstants.Type"; javap -classpath "$MC_CP" -p 'com.mojang.blaze3d.platform.InputConstants$Type' 2>&1 | head -n 25
-            echo "--- Entity messages"; javap -classpath "$MC_CP" -p net.minecraft.world.entity.Entity 2>&1 | grep -Ei "message|chat" | head -n 15
-            echo "--- Player messages"; javap -classpath "$MC_CP" -p net.minecraft.client.player.LocalPlayer 2>&1 | grep -Ei "message|chat|overlay" | head -n 15
-            echo "--- MinimapElementReader"; javap -classpath "$XAERO_CP" -p xaero.hud.minimap.element.render.MinimapElementReader 2>&1 | head -n 40
-            echo "--- MinimapElementRenderProvider"; javap -classpath "$XAERO_CP" -p xaero.hud.minimap.element.render.MinimapElementRenderProvider 2>&1 | head -n 20
-            echo "--- HudMod"; javap -classpath "$XAERO_CP" -p xaero.common.HudMod 2>&1 | grep -Ei "public|INSTANCE|getMinimap" | head -n 25
+            echo "--- classpath"; paste -sd' ' "$RUNNER_TEMP/cp.txt" | tr ' ' '\n' | tail -n 15
+            echo "--- where are the level render contexts?"; for j in $(cat "$RUNNER_TEMP/cp.txt"); do unzip -l "$j" 2>/dev/null | grep -E "rendering/v1/level/.*\.class" | sed "s|^|$(basename "$j") |"; done | head -n 25
+            echo "--- MultiBufferSource"; for j in $(cat "$RUNNER_TEMP/cp.txt"); do unzip -l "$j" 2>/dev/null | grep -Ei "MultiBufferSource|SubmitNode" | sed "s|^|$(basename "$j") |"; done | head -n 20
+            echo "--- LevelRenderContext"; javap -classpath "$CP" -p net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext 2>&1 | head -n 30
+            echo "--- LevelSubmitContext"; javap -classpath "$CP" -p net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext 2>&1 | head -n 30
+            echo "--- MultiBufferSource javap"; javap -classpath "$CP" -p net.minecraft.client.renderer.MultiBufferSource 2>&1 | head -n 20
+            echo "--- HudMod getMinimap"; javap -classpath "$XAERO_CP" -p xaero.common.HudMod 2>&1 | grep -Ei "Minimap|getMinimap" | head -n 10
+            echo "--- WorldMap handler"; javap -classpath "$XAERO_CP" -p xaero.map.WorldMap 2>&1 | grep -Ei "mapElementRenderHandler|class " | head -n 10
             echo "########## ERRORS"
             grep -A4 -E 'error:|What went wrong|Could not resolve|FAILURE:' "$log" | head -n 120 || true
           } > "$RUNNER_TEMP/diag.txt" 2>&1 || true

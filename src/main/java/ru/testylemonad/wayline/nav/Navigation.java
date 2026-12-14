@@ -140,7 +140,7 @@ public final class Navigation {
 
 		if (!builder.step(level, config.sampleBudgetPerTick)) {
 			if (config.showActionBar && infoCooldown == 0) {
-				client.player.sendSystemMessage(Component.translatable("wayline.hud.planning",
+				client.player.sendOverlayMessage(Component.translatable("wayline.hud.planning",
 						displayName(target)));
 				infoCooldown = config.actionBarIntervalTicks;
 			}
@@ -231,7 +231,7 @@ public final class Navigation {
 		}
 
 		if (config.showActionBar && infoCooldown == 0) {
-			client.player.sendSystemMessage(Component.translatable("wayline.hud.line",
+			client.player.sendOverlayMessage(Component.translatable("wayline.hud.line",
 					displayName(target),
 					Math.round(remaining),
 					Route.formatDuration(remaining / Math.max(0.1D, averageSpeed(current, config))),
