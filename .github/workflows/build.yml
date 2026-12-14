@@ -128,9 +128,7 @@ jobs:
               xaero.hud.minimap.element.render.MinimapElementRenderLocation | head -n 80
           } > "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt" 2>&1 || true
           if [ -f "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt" ]; then
-            text="$text
-
-$(cat "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt")"
+            text="${text}"$'\n\n'"$(cat "$RUNNER_TEMP/signatures-${{ matrix.minecraft }}.txt")"
           fi
 
           jq -n \
