@@ -19,8 +19,15 @@ def javaRelease = project.property('java_release').toString() as int
 // Minecraft's and Fabric's APIs drift between game versions, so the few calls
 // that differ live in src/compat/<name>. Everything else (the route planner, the
 // world sampler, the drawing itself) is shared by every version.
-def compatTargets = new groovy.json.JsonSlurper().parse(rootProject.file('gradle/versions.json')).targets
-def compatName = (findProperty('compat') ?: compatTargets.find { it.minecraft == minecraftVersion }?.compat)?.toString()
+def versionTargets = new groovy.json.JsonSlurper().parse(rootProject.file('gradle/versions.json')).targets
+def versionTarget = versionTargets.find { it.minecraft == minecraftVersion }
+def compatName = (findProperty('compat') ?: versionTarget?.compat)?.toString()
+
+// Xaero's jars are pinned per game version: resolving the newest with "+" would
+// make every build depend on their Maven being reachable and could change the
+// compiled against API without a change here.
+def xaeroMinimapVersion = (findProperty('xaero_minimap') ?: versionTarget?.xaeroMinimap ?: '+').toString()
+def xaeroLibVersion = (findProperty('xaero_lib') ?: versionTarget?.xaeroLib ?: '+').toString()
 
 if (compatName == null) {
 	throw new GradleException("No compat source set known for Minecraft ${minecraftVersion}; add it to gradle/versions.json")
@@ -55,12 +62,12 @@ dependencies {
 	// Compile-only integration with Xaero's Minimap. The "common" artifact is
 	// the loader independent half of the mod and carries the API classes; the
 	// "+" makes Gradle pick the newest build published for this game version.
-	compileOnly("xaero.minimap:xaerominimap-common-${minecraftVersion}:+") {
+	compileOnly("xaero.minimap:xaerominimap-common-${minecraftVersion}:${xaeroMinimapVersion}") {
 		transitive = false
 	}
 	// Xaero's element rendering takes its own buffer type, which lives in Xaero
 	// Lib. Also compile only: the player's installed Xaero brings it at runtime.
-	compileOnly("xaero.lib:xaerolib-common-${minecraftVersion}:+") {
+	compileOnly("xaero.lib:xaerolib-common-${minecraftVersion}:${xaeroLibVersion}") {
 		transitive = false
 	}
 }
