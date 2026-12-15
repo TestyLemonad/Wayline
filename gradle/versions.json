@@ -1,5 +1,5 @@
 {
-  "comment": "Every Minecraft version Wayline is built for. The Gradle build defaults to the first entry, the GitHub Actions matrix builds all of them. \"compat\" names the source set in src/compat with the handful of calls whose API differs between game versions; xaeroMinimap and xaeroLib are the exact Xaero's Minimap and Xaero Lib builds the mod is compiled against (see https://chocolateminecraft.com/maven).",
+  "comment": "Every Minecraft version Wayline is built for. The Gradle build defaults to the first entry, the GitHub Actions matrix builds all of them. \"compat\" names the source set in src/compat with the handful of calls whose API differs between game versions; xaeroMinimap, xaeroLib and xaeroWorldMap are the exact Xaero's Minimap, Xaero Lib and Xaero's World Map builds the mod is compiled against (see https://chocolateminecraft.com/maven).",
   "targets": [
     {
       "minecraft": "26.4",
@@ -7,7 +7,8 @@
       "java": 25,
       "compat": "26_4",
       "xaeroMinimap": "26.6.5",
-      "xaeroLib": "1.8.12"
+      "xaeroLib": "1.8.12",
+      "xaeroWorldMap": "1.47.4"
     },
     {
       "minecraft": "26.3",
@@ -15,7 +16,8 @@
       "java": 25,
       "compat": "26_3",
       "xaeroMinimap": "26.6.5",
-      "xaeroLib": "1.8.11"
+      "xaeroLib": "1.8.11",
+      "xaeroWorldMap": "1.47.0"
     },
     {
       "minecraft": "26.2",
@@ -23,7 +25,8 @@
       "java": 25,
       "compat": "26_2",
       "xaeroMinimap": "26.6.5",
-      "xaeroLib": "1.8.11"
+      "xaeroLib": "1.8.11",
+      "xaeroWorldMap": "1.41.2"
     },
     {
       "minecraft": "26.1.2",
@@ -31,7 +34,8 @@
       "java": 25,
       "compat": "26_1_2",
       "xaeroMinimap": "26.6.2",
-      "xaeroLib": "1.8.5"
+      "xaeroLib": "1.8.5",
+      "xaeroWorldMap": "1.45.0"
     }
   ]
 }

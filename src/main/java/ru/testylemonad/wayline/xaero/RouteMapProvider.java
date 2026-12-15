@@ -14,13 +14,13 @@ import ru.testylemonad.wayline.nav.RoutePoint;
 /**
  * Feeds the current route to Xaero's element pipeline.
  *
- * <p>The route is resampled for every frame it is drawn: a dot every few blocks
- * (and one on the destination) keeps the minimap readable at any zoom without
- * handing Xaero hundreds of elements per frame.
+ * <p>Every vertex of the route becomes one element, in order, each one knowing
+ * the vertex before it: the painter turns two consecutive elements into one
+ * drawn segment, which is what makes the route read as a solid line instead of
+ * scattered dots. Very long routes are thinned by a fixed stride (the goal is
+ * always kept) so a single frame can never hand Xaero hundreds of elements.
  */
 final class RouteMapProvider extends MinimapElementRenderProvider<RouteMapElement, Object> {
-	/** Distance between two dots on the map, in blocks. */
-	private static final double DOT_SPACING = 4.0D;
 	/** Safety cap so a very long route cannot stall the frame. */
 	private static final int MAX_ELEMENTS = 512;
 
@@ -43,26 +43,30 @@ final class RouteMapProvider extends MinimapElementRenderProvider<RouteMapElemen
 			return;
 		}
 
-		double travelled = 0.0D;
-		double nextDot = 0.0D;
+		int size = route.size();
+		RoutePoint end = route.point(size - 1);
+		int stride = Math.max(1, (int) Math.ceil(size / (double) (MAX_ELEMENTS - 1)));
+		RoutePoint previous = null;
 
-		for (int i = 0; i < route.size() && elements.size() < MAX_ELEMENTS; i++) {
+		for (int i = 0; i < size; i += stride) {
 			RoutePoint point = route.point(i);
-
-			if (i > 0) {
-				travelled += route.point(i - 1).distanceTo(point);
-			}
-
-			if (travelled + 1.0E-4D < nextDot) {
-				continue;
-			}
-
-			nextDot = travelled + DOT_SPACING;
-			elements.add(new RouteMapElement(point.x(), point.y(), point.z(), false));
+			previous = add(point, previous, false);
 		}
 
-		RoutePoint end = route.point(route.size() - 1);
-		elements.add(new RouteMapElement(end.x(), end.y(), end.z(), true));
+		if (previous != end) {
+			add(end, previous, true);
+		} else if (!elements.isEmpty()) {
+			// The stride landed exactly on the destination: mark that vertex as the goal.
+			RouteMapElement last = elements.remove(elements.size() - 1);
+			elements.add(new RouteMapElement(last.x(), last.y(), last.z(), last.prevX(), last.prevZ(), true));
+		}
+	}
+
+	private RoutePoint add(RoutePoint point, RoutePoint previous, boolean goal) {
+		double prevX = previous == null ? point.x() : previous.x();
+		double prevZ = previous == null ? point.z() : previous.z();
+		elements.add(new RouteMapElement(point.x(), point.y(), point.z(), prevX, prevZ, goal));
+		return point;
 	}
 
 	@Override

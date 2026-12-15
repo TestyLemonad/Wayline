@@ -28,4 +28,18 @@ public final class TerrainRules {
 				|| feet == BlockKind.WATER
 				|| feet == BlockKind.CLIMBABLE;
 	}
+
+	/**
+	 * The deepest drop the walking search may take.
+	 *
+	 * <p>Without an elytra the configured limit applies: a longer fall would
+	 * hurt the player. With an elytra equipped every fall is safe - the player
+	 * simply jumps off and glides down - so the limit is lifted and any drop
+	 * the snapshot can see becomes legal. The descent still costs distance in
+	 * the search (see {@code PathFinder}), so walking stays preferred when it
+	 * is roughly as short.
+	 */
+	public static int maxFallDistance(MovementProfile profile, int configured) {
+		return profile.elytra() ? Integer.MAX_VALUE : configured;
+	}
 }

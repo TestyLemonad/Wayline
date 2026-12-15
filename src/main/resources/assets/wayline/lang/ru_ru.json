@@ -30,5 +30,6 @@
   "wayline.reason.unloaded": "незагруженный мир",
   "wayline.reason.budget": "закончился лимит поиска",
   "wayline.reason.blocked": "цель недостижима",
-  "wayline.reason.no_world": "мир не загружен"
+  "wayline.reason.no_world": "мир не загружен",
+  "wayline.xaero.build_route": "Построить маршрут"
 }

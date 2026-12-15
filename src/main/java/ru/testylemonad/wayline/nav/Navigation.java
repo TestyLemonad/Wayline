@@ -171,7 +171,7 @@ public final class Navigation {
 
 		PathFinder.Params params = PathFinder.Params.of(config.maxFallDistance, config.maxSearchNodes, config.maxSearchMillis);
 		requestId = RoutePlanner.submit(snapshot, profile, params,
-				(int) Math.floor(player.getX()), (int) Math.floor(player.getY()), (int) Math.floor(player.getZ()),
+				player.getX(), player.getY(), player.getZ(),
 				target.x(), goalY, target.z(), target, dimension);
 		state = State.PLANNING;
 	}
@@ -271,6 +271,31 @@ public final class Navigation {
 		}
 
 		target = waypoints.get(selected);
+		beginPlanning(client, true);
+	}
+
+	/**
+	 * Navigate straight to the given waypoint, whatever is selected in the
+	 * list. Used by Xaero's World Map menu, where the player points at one
+	 * concrete waypoint and asks for a route to it.
+	 */
+	public void navigateTo(Minecraft client, WaypointTarget waypoint) {
+		refreshWaypoints(client, true);
+		selected = -1;
+
+		for (int i = 0; i < waypoints.size(); i++) {
+			WaypointTarget candidate = waypoints.get(i);
+
+			if (candidate.x() == waypoint.x()
+					&& candidate.y() == waypoint.y()
+					&& candidate.z() == waypoint.z()
+					&& candidate.name().equals(waypoint.name())) {
+				selected = i;
+				break;
+			}
+		}
+
+		target = waypoint;
 		beginPlanning(client, true);
 	}
 

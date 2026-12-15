@@ -30,5 +30,6 @@
   "wayline.reason.unloaded": "unloaded terrain",
   "wayline.reason.budget": "search budget exhausted",
   "wayline.reason.blocked": "the destination is not reachable",
-  "wayline.reason.no_world": "no world loaded"
+  "wayline.reason.no_world": "no world loaded",
+  "wayline.xaero.build_route": "Build route"
 }
