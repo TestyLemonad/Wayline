@@ -1,8 +1,11 @@
 name: Build
 
-# Two ways to run this workflow:
+# Three ways to run this workflow:
 #   * by hand (workflow_dispatch): every supported Minecraft version is built and
 #     the jars are uploaded as GitHub Actions artifacts. No release is created.
+#   * on a pull request (opened, synchronized, reopened): the same matrix runs
+#     as a test build so a broken change is caught before the merge. No release
+#     is created: the release job only runs for push events.
 #   * by merging a version.json change into main: the same matrix runs, and when
 #     every jar built, a GitHub Release is created with the tag and name taken
 #     from version.json and every jar attached to it. Only main releases: a
@@ -10,6 +13,7 @@ name: Build
 #     request is merged.
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches:
       - main
@@ -94,9 +98,13 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/gradle.log"
 
       # A failed build has to be understandable without downloading the job log,
-      # so the interesting part of it is also published as a check run.
+      # so the interesting part of it is also published as a check run. Skipped
+      # on pull requests from forks: their read-only token cannot create checks.
       - name: Publish failure diagnostics
-        if: failure()
+        if: >-
+          failure() &&
+          (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
