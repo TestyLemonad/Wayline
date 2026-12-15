@@ -1,0 +1,37 @@
+{
+  "comment": "Every Minecraft version Wayline is built for. The Gradle build defaults to the first entry, the GitHub Actions matrix builds all of them. \"compat\" names the source set in src/compat with the handful of calls whose API differs between game versions; xaeroMinimap and xaeroLib are the exact Xaero's Minimap and Xaero Lib builds the mod is compiled against (see https://chocolateminecraft.com/maven).",
+  "targets": [
+    {
+      "minecraft": "26.4",
+      "fabricApi": "0.169.4+26.4",
+      "java": 25,
+      "compat": "26_4",
+      "xaeroMinimap": "26.6.5",
+      "xaeroLib": "1.8.12"
+    },
+    {
+      "minecraft": "26.3",
+      "fabricApi": "0.169.4+26.3",
+      "java": 25,
+      "compat": "26_3",
+      "xaeroMinimap": "26.6.5",
+      "xaeroLib": "1.8.11"
+    },
+    {
+      "minecraft": "26.2",
+      "fabricApi": "0.161.2+26.2",
+      "java": 25,
+      "compat": "26_2",
+      "xaeroMinimap": "26.6.5",
+      "xaeroLib": "1.8.11"
+    },
+    {
+      "minecraft": "26.1.2",
+      "fabricApi": "0.155.5+26.1.2",
+      "java": 25,
+      "compat": "26_1_2",
+      "xaeroMinimap": "26.6.2",
+      "xaeroLib": "1.8.5"
+    }
+  ]
+}

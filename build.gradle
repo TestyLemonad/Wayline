@@ -1,0 +1,150 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+// ---------------------------------------------------------------------------
+// Version handling
+// ---------------------------------------------------------------------------
+// The mod version is the single line in version.json; nothing else is allowed
+// in that file, so it is read as text and trimmed. The Minecraft version is
+// supplied per build (see gradle/versions.json) so one code base produces a
+// jar for every supported game version.
+def versionFile = rootProject.file('version.json')
+def modVersion = versionFile.exists() ? versionFile.getText('UTF-8').trim() : '0.0.0+dev'
+def minecraftVersion = project.property('minecraft_version').toString()
+def fabricApiVersion = project.property('fabric_api_version').toString()
+def javaRelease = project.property('java_release').toString() as int
+
+// Minecraft's and Fabric's APIs drift between game versions, so the few calls
+// that differ live in src/compat/<name>. Everything else (the route planner, the
+// world sampler, the drawing itself) is shared by every version.
+def versionTargets = new groovy.json.JsonSlurper().parse(rootProject.file('gradle/versions.json')).targets
+def versionTarget = versionTargets.find { it.minecraft == minecraftVersion }
+def compatName = (findProperty('compat') ?: versionTarget?.compat)?.toString()
+
+// Xaero's jars are pinned per game version: resolving the newest with "+" would
+// make every build depend on their Maven being reachable and could change the
+// compiled against API without a change here.
+def xaeroMinimapVersion = (findProperty('xaero_minimap') ?: versionTarget?.xaeroMinimap ?: '+').toString()
+def xaeroLibVersion = (findProperty('xaero_lib') ?: versionTarget?.xaeroLib ?: '+').toString()
+
+if (compatName == null) {
+	throw new GradleException("No compat source set known for Minecraft ${minecraftVersion}; add it to gradle/versions.json")
+}
+
+group = project.property('group')
+// The jar name carries both versions: Wayline-<mod version>-fabric-<Minecraft version>
+// . The mod version alone is the project version, the game version is the jar's
+// classifier, so the internal metadata stays clean and the files stay apart.
+version = modVersion
+
+base {
+	archivesName = 'Wayline'
+}
+
+repositories {
+	mavenCentral()
+	// Xaero's own Maven, used for the compile-only API surface of Xaero's
+	// Minimap. Nothing from it is bundled: at runtime the player's installed
+	// Xaero jar provides these classes.
+	maven {
+		name = 'Xaero'
+		url = 'https://chocolateminecraft.com/maven'
+	}
+}
+
+dependencies {
+	// Minecraft itself. Since 26.1 the game jars are unobfuscated, so no
+	// mappings dependency is required by Loom.
+	minecraft "com.mojang:minecraft:${minecraftVersion}"
+
+	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+
+	// Compile-only integration with Xaero's Minimap. The "common" artifact is
+	// the loader independent half of the mod and carries the API classes; the
+	// "+" makes Gradle pick the newest build published for this game version.
+	compileOnly("xaero.minimap:xaerominimap-common-${minecraftVersion}:${xaeroMinimapVersion}") {
+		transitive = false
+	}
+	// Xaero's element rendering takes its own buffer type, which lives in Xaero
+	// Lib. Also compile only: the player's installed Xaero brings it at runtime.
+	compileOnly("xaero.lib:xaerolib-common-${minecraftVersion}:${xaeroLibVersion}") {
+		transitive = false
+	}
+}
+
+// Wayline is a client side mod and uses no mixins, so the Loom extension needs
+// no split source sets and no mixin configuration. Keeping it out of the way
+// also keeps the build compatible with Sodium/Lithium style renderer mods,
+// which only ever interact with the game, not with this mod.
+
+sourceSets {
+	main {
+		java {
+			srcDirs = ['src/main/java', "src/compat/${compatName}/java"]
+		}
+	}
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(javaRelease)
+	}
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.toVersion(javaRelease)
+	targetCompatibility = JavaVersion.toVersion(javaRelease)
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = javaRelease
+	it.options.encoding = 'UTF-8'
+	it.options.compilerArgs << '-Xlint:deprecation' << '-Xlint:unchecked'
+}
+
+processResources {
+	inputs.property 'version', project.version
+	inputs.property 'minecraft_version', minecraftVersion
+
+	filesMatching('fabric.mod.json') {
+		expand version: project.version, minecraft_version: minecraftVersion
+	}
+
+}
+
+// A small, dependency free way for CI to ask the build what it just produced.
+tasks.register('printVersion') {
+	doLast {
+		println "${modVersion}"
+	}
+}
+
+tasks.register('printMinecraftVersion') {
+	doLast {
+		println "${minecraftVersion}"
+	}
+}
+
+jar {
+	archiveClassifier = "fabric-${minecraftVersion}"
+
+	from('LICENSE') {
+		rename { "${it}_wayline" }
+	}
+}
+
+// The sources jar needs the game version too, otherwise the four versions of one
+// release would overwrite each other.
+tasks.named('sourcesJar') {
+	archiveClassifier = "fabric-${minecraftVersion}-sources"
+}
+
+publishing {
+	publications {
+		create('mavenJava', MavenPublication) {
+			from components.java
+		}
+	}
+}
