@@ -49,9 +49,13 @@ public final class RoutePlanner {
 
 	/**
 	 * Queue a walking search. The returned id is handed back by {@link #poll(long)}.
+	 *
+	 * <p>The start position is the player's exact feet position: the search
+	 * works on the block under the player, while the finished route keeps the
+	 * exact point so the ribbon starts where the player actually stands.
 	 */
 	public static long submit(RegionSnapshot world, MovementProfile profile, PathFinder.Params params,
-			int startX, int startY, int startZ, int goalX, int goalY, int goalZ,
+			double startX, double startY, double startZ, int goalX, int goalY, int goalZ,
 			WaypointTarget target, String dimension) {
 		long id = LATEST.incrementAndGet();
 		EXECUTOR.execute(() -> compute(id, world, profile, params,
@@ -60,7 +64,7 @@ public final class RoutePlanner {
 	}
 
 	private static void compute(long id, RegionSnapshot world, MovementProfile profile, PathFinder.Params params,
-			int startX, int startY, int startZ, int goalX, int goalY, int goalZ,
+			double startX, double startY, double startZ, int goalX, int goalY, int goalZ,
 			WaypointTarget target, String dimension) {
 		try {
 			if (LATEST.get() != id) {
@@ -68,7 +72,8 @@ public final class RoutePlanner {
 			}
 
 			PathFinder.Result result = PathFinder.find(world, profile, params,
-					startX, startY, startZ, goalX, goalY, goalZ);
+					(int) Math.floor(startX), (int) Math.floor(startY), (int) Math.floor(startZ),
+					goalX, goalY, goalZ);
 
 			if (LATEST.get() != id) {
 				return;
@@ -81,7 +86,7 @@ public final class RoutePlanner {
 
 			int[] smoothed = PathSmoother.smooth(world, profile, result.nodes());
 			Route route = smoothed.length >= 2
-					? Route.fromNodes(world, smoothed, target, dimension, result.partial())
+					? Route.fromNodes(world, smoothed, startX, startY, startZ, target, dimension, result.partial())
 					: null;
 
 			if (route == null) {

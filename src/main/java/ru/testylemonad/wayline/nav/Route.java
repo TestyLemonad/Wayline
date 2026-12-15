@@ -45,28 +45,68 @@ public final class Route {
 		}
 	}
 
-	/** Build a walking route out of the raw A* nodes. */
-	public static Route fromNodes(RegionSnapshot world, int[] nodes, WaypointTarget target, String dimension, boolean partial) {
+	/**
+	 * Build a walking route out of the raw A* nodes.
+	 *
+	 * <p>Two details keep the ribbon out of the terrain: the first point is the
+	 * player's real position (so the line starts at the feet, not at a block
+	 * centre the player has already stepped out of), and every step up onto a
+	 * block gains an intermediate point at the top of the column the player
+	 * stands in. The ribbon therefore rises first and then crosses the top of
+	 * the step instead of running into its front face.
+	 *
+	 * @param playerX the player's exact feet position, used for the first point
+	 * @param playerY the player's exact feet position, used for the first point
+	 * @param playerZ the player's exact feet position, used for the first point
+	 */
+	public static Route fromNodes(RegionSnapshot world, int[] nodes, double playerX, double playerY, double playerZ,
+			WaypointTarget target, String dimension, boolean partial) {
 		if (nodes.length < 2) {
 			return null;
 		}
 
-		List<RoutePoint> points = new ArrayList<>(nodes.length);
+		List<RoutePoint> points = new ArrayList<>(nodes.length + 1);
 
-		for (int node : nodes) {
+		for (int i = 0; i < nodes.length; i++) {
+			int node = nodes[i];
 			int x = world.xOf(node);
 			int y = world.yOf(node);
 			int z = world.zOf(node);
-			byte kind = world.kind(node);
-			RoutePoint.Kind pointKind = switch (kind) {
-				case BlockKind.WATER -> RoutePoint.Kind.SWIM;
-				case BlockKind.CLIMBABLE -> RoutePoint.Kind.CLIMB;
-				default -> RoutePoint.Kind.WALK;
-			};
-			points.add(new RoutePoint(x + 0.5D, y, z + 0.5D, pointKind));
+
+			if (i > 0) {
+				int previous = nodes[i - 1];
+				int previousX = world.xOf(previous);
+				int previousZ = world.zOf(previous);
+
+				// A hop up: rise in the column the route comes from, then cross
+				// the top of the step. Same-column moves are ladder climbs and
+				// need no helper point.
+				if (y == world.yOf(previous) + 1 && (x != previousX || z != previousZ)) {
+					points.add(new RoutePoint(previousX + 0.5D, y, previousZ + 0.5D, kindOf(world, previous)));
+				}
+			}
+
+			RoutePoint.Kind pointKind = kindOf(world, node);
+
+			if (i == 0
+					&& (int) Math.floor(playerX) == x
+					&& (int) Math.floor(playerY) == y
+					&& (int) Math.floor(playerZ) == z) {
+				points.add(new RoutePoint(playerX, playerY, playerZ, pointKind));
+			} else {
+				points.add(new RoutePoint(x + 0.5D, y, z + 0.5D, pointKind));
+			}
 		}
 
 		return new Route(points, target, Mode.WALK, partial, dimension);
+	}
+
+	private static RoutePoint.Kind kindOf(RegionSnapshot world, int node) {
+		return switch (world.kind(node)) {
+			case BlockKind.WATER -> RoutePoint.Kind.SWIM;
+			case BlockKind.CLIMBABLE -> RoutePoint.Kind.CLIMB;
+			default -> RoutePoint.Kind.WALK;
+		};
 	}
 
 	/** Build a route from points that were computed directly, such as an elytra glide. */

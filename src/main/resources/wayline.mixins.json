@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "ru.testylemonad.wayline.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "ru.testylemonad.wayline.mixin.WaylineMixinPlugin",
+  "client": [
+    "xaero.WorldMapWaypointMenuMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

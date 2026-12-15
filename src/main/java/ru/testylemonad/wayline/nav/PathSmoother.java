@@ -8,6 +8,11 @@ import java.util.List;
  * walked in one line, the intermediate nodes are dropped. The result is the
  * handful of corners a player actually follows, which also draws much better
  * than the raw grid path.
+ *
+ * <p>Only flat ground is smoothed. A pair of nodes on different heights is
+ * never merged, because a straight 3D line between them would cut through the
+ * block being climbed or hang in the air along a ladder; the vertical part of
+ * the route stays exactly as A* found it.
  */
 public final class PathSmoother {
 	/** How many nodes ahead a straight line is tried. */
@@ -50,7 +55,12 @@ public final class PathSmoother {
 		return result;
 	}
 
-	/** Whether the straight line between two nodes can be walked without a jump, a drop or a swim. */
+	/**
+	 * Whether the straight line between two nodes can be walked without a jump,
+	 * a drop or a swim: both nodes sit on the same height and every half block
+	 * along the line has support under the feet and two blocks of free space
+	 * for the body.
+	 */
 	private static boolean walkableLine(RegionSnapshot world, MovementProfile profile, int from, int to) {
 		int ax = world.xOf(from);
 		int ay = world.yOf(from);
@@ -59,7 +69,9 @@ public final class PathSmoother {
 		int by = world.yOf(to);
 		int bz = world.zOf(to);
 
-		if (Math.abs(ay - by) > 1) {
+		if (ay != by) {
+			// A height change means a stair, a ladder or a ledge: those segments
+			// are kept verbatim so the ribbon never slices through the blocks.
 			return false;
 		}
 
@@ -74,10 +86,10 @@ public final class PathSmoother {
 		for (int step = 1; step < steps; step++) {
 			double t = step / (double) steps;
 			int x = (int) Math.round(ax + (bx - ax) * t);
-			int y = (int) Math.round(ay + (by - ay) * t);
 			int z = (int) Math.round(az + (bz - az) * t);
 
-			if (!TerrainRules.canStand(world, profile, x, y, z)) {
+			// Support under the feet plus two passable blocks for the body.
+			if (!TerrainRules.canStand(world, profile, x, ay, z)) {
 				return false;
 			}
 		}

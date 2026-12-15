@@ -17,7 +17,9 @@ import ru.testylemonad.wayline.xaero.XaeroWaypoints;
  * <p>Initialisation only wires the mod up: settings, the key bindings, the world
  * render hook and the client tick. No world data is touched here, so the mod
  * starts fast and stays out of the way of Sodium, Lithium and other
- * optimisation mods; Wayline never mixes into vanilla classes at all.
+ * optimisation mods; the one mixin Wayline has (the "Build route" entry of
+ * Xaero's World Map waypoint menu, see {@code wayline.mixins.json}) reaches
+ * into Xaero only, never into vanilla classes.
  */
 public final class WaylineClient implements ClientModInitializer {
 	@Override

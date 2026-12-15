@@ -33,7 +33,7 @@ public final class WaylineMinimapRenderer extends MinimapElementRenderer<RouteMa
 	public boolean renderElement(RouteMapElement element, boolean highlighted, boolean outOfBounds, double depth,
 			float optionalScale, double partialX, double partialZ, MinimapElementRenderInfo renderInfo,
 			MinimapElementGraphics graphics, xaero.lib.client.graphics.XaeroBufferProvider buffers) {
-		MinimapRoutePainter.paint(graphics, element, depth, optionalScale);
+		MinimapRoutePainter.paint(graphics, element, depth, optionalScale, partialX, partialZ, outOfBounds);
 		return true;
 	}
 

@@ -28,6 +28,7 @@ def compatName = (findProperty('compat') ?: versionTarget?.compat)?.toString()
 // compiled against API without a change here.
 def xaeroMinimapVersion = (findProperty('xaero_minimap') ?: versionTarget?.xaeroMinimap ?: '+').toString()
 def xaeroLibVersion = (findProperty('xaero_lib') ?: versionTarget?.xaeroLib ?: '+').toString()
+def xaeroWorldMapVersion = (findProperty('xaero_worldmap') ?: versionTarget?.xaeroWorldMap ?: '+').toString()
 
 if (compatName == null) {
 	throw new GradleException("No compat source set known for Minecraft ${minecraftVersion}; add it to gradle/versions.json")
@@ -73,12 +74,21 @@ dependencies {
 	compileOnly("xaero.lib:xaerolib-common-${minecraftVersion}:${xaeroLibVersion}") {
 		transitive = false
 	}
+	// Xaero's World Map, compile only: Wayline's single mixin reaches into its
+	// waypoint right-click menu ("Build route"), and at runtime the player's
+	// installed World Map provides these classes. wayline.mixins.json plus the
+	// mixin plugin in fabric.mod.json keep the mixin inert when the World Map
+	// is not installed.
+	compileOnly("xaero.map:xaeroworldmap-common-${minecraftVersion}:${xaeroWorldMapVersion}") {
+		transitive = false
+	}
 }
 
-// Wayline is a client side mod and uses no mixins, so the Loom extension needs
-// no split source sets and no mixin configuration. Keeping it out of the way
-// also keeps the build compatible with Sodium/Lithium style renderer mods,
-// which only ever interact with the game, not with this mod.
+// Wayline is a client side mod. Its single mixin (the "Build route" entry of
+// Xaero's World Map waypoint menu) is declared in fabric.mod.json and
+// wayline.mixins.json; Loom picks the config up from there, no extra mixin
+// block is needed. The mod still never touches vanilla classes, so Sodium,
+// Lithium and other optimisation mods keep working as before.
 
 sourceSets {
 	main {
