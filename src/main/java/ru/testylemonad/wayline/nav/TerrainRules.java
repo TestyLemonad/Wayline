@@ -32,12 +32,15 @@ public final class TerrainRules {
 	/**
 	 * The deepest drop the walking search may take.
 	 *
-	 * <p>Without an elytra the configured limit applies: a longer fall would
-	 * hurt the player. With an elytra equipped every fall is safe - the player
-	 * simply jumps off and glides down - so the limit is lifted and any drop
-	 * the snapshot can see becomes legal. The descent still costs distance in
-	 * the search (see {@code PathFinder}), so walking stays preferred when it
-	 * is roughly as short.
+	 * <p>Without a safe way to fall (a working elytra or creative flight) the
+	 * configured limit applies: a longer fall would hurt the player. With one,
+	 * every fall is safe - the player simply jumps off and glides down - so the
+	 * limit is lifted and any drop the snapshot can see becomes legal. The
+	 * descent still costs distance in the search (see {@code PathFinder}), so
+	 * walking stays preferred when it is roughly as short.
+	 *
+	 * <p>Drops onto water or a ladder are handled by {@code PathFinder} and are
+	 * allowed deeper than this limit regardless of the profile.
 	 */
 	public static int maxFallDistance(MovementProfile profile, int configured) {
 		return profile.elytra() ? Integer.MAX_VALUE : configured;

@@ -14,8 +14,10 @@ package ru.testylemonad.wayline.nav;
  *     <li>one block hops when jumping is allowed (extra cost, so stairs are
  *     preferred over hopping);</li>
  *     <li>drops up to the configured fall distance - or from any height at
- *     all when the player wears an elytra - always with a small cost per
- *     block fallen, so a glide off a cliff is legal but not free;</li>
+ *     all when the player wears an elytra or flies - always with a small
+ *     cost per block fallen, so a glide off a cliff is legal but not free;
+ *     past that limit only water or a ladder may break a fall, and climbing
+ *     down costs less than jumping;</li>
  *     <li>ladders, vines and scaffolding when the player can climb;</li>
  *     <li>swimming through water when the player can swim, at a higher
  *     cost;</li>
@@ -147,7 +149,10 @@ public final class PathFinder {
 							ny = landing;
 							// The weight of a descent: every fallen block costs, so a
 							// drop (with or without an elytra) is legal but never free.
-							verticalCost = 0.25F * Math.abs(landing - cy);
+							// Landing on a ladder costs less than the same fall, so the
+							// route prefers climbing down over jumping off.
+							float rate = world.kindAt(nx, landing, nz) == BlockKind.CLIMBABLE ? 0.1F : 0.25F;
+							verticalCost = rate * Math.abs(landing - cy);
 						}
 					}
 
@@ -185,8 +190,11 @@ public final class PathFinder {
 						continue;
 					}
 
+					// Climbing down is cheaper than falling the same distance,
+					// so a ladder always beats a jump off the edge.
+					float climbCost = dy > 0 ? 0.8F : 0.1F;
 					relax(world, open, cost, parent, state, current, cx, ny, cz,
-							currentCost + 0.8F * Math.abs(dy), goalBlockX, goalBlockY, goalBlockZ);
+							currentCost + climbCost, goalBlockX, goalBlockY, goalBlockZ);
 				}
 			}
 
@@ -244,10 +252,13 @@ public final class PathFinder {
 	/**
 	 * The y of a landing spot below {@code (x, y, z)}, or {@link Integer#MIN_VALUE}.
 	 *
-	 * <p>The depth scanned is the configured fall distance, or unlimited while
-	 * an elytra is equipped ({@link TerrainRules#maxFallDistance}): the loop
-	 * still stops at the first solid ceiling of the ground, lava or the edge of
-	 * the snapshot, so "unlimited" cannot run away.
+	 * <p>Within the configured fall distance any spot the player can stand on
+	 * is fine. Past that limit only water or a ladder may end the fall: a drop
+	 * onto plain ground deeper than {@code maxFallDistance} is forbidden, no
+	 * matter how the profile looks. The scan still stops at lava, the first
+	 * solid ceiling or the edge of the snapshot, so it always terminates - even
+	 * while an elytra lifts the limit entirely
+	 * ({@link TerrainRules#maxFallDistance}).
 	 */
 	private static int findLanding(RegionSnapshot world, MovementProfile profile, Params params, int x, int y, int z) {
 		int maxFallDistance = TerrainRules.maxFallDistance(profile, params.maxFallDistance());
@@ -268,7 +279,18 @@ public final class PathFinder {
 			}
 		}
 
-		return Integer.MIN_VALUE;
+		// Past the fall limit only water or a ladder may break the fall.
+		for (int drop = maxFallDistance + 1; ; drop++) {
+			byte kind = world.kindAt(x, y - drop, z);
+
+			if (kind == BlockKind.UNKNOWN || kind == BlockKind.LAVA || kind == BlockKind.SOLID) {
+				return Integer.MIN_VALUE;
+			}
+
+			if (kind == BlockKind.WATER || kind == BlockKind.CLIMBABLE) {
+				return y - drop;
+			}
+		}
 	}
 
 	private static void relax(RegionSnapshot world, MinHeap open, float[] cost, int[] parent, byte[] state,
