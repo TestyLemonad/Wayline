@@ -23,9 +23,10 @@ import ru.testylemonad.wayline.nav.RoutePoint;
  * here from an immutable route - no world access, no chunk access, no state
  * changes, so the renderer stays compatible with renderer replacement mods.
  *
- * <p>The ribbon is a pair of quads per segment (one horizontal, one vertical),
- * which reads as a solid line from any angle without needing billboard maths,
- * plus small cubes along the route and a beam over the destination.
+ * <p>The ribbon is one continuous quad strip: neighbouring segments share
+ * their left and right vertices, so the line reads as one unbroken ribbon
+ * from any angle and never tears at corners or step ups, plus small cubes
+ * along the route and a beam over the destination.
  */
 public final class RouteRenderer {
 	private static final int PATH_COLOR = 0xC035E0C8;
@@ -81,6 +82,55 @@ public final class RouteRenderer {
 		double width = config.routeWidth;
 		int size = points.size();
 
+		if (size < 2) {
+			return;
+		}
+
+		// One continuous strip: every point gets a left and a right vertex and
+		// neighbouring pairs share those vertices, so the end of one quad is
+		// literally the start of the next and the ribbon can never tear at
+		// corners or step ups. The width direction at a point is the horizontal
+		// perpendicular of the averaged path direction through it.
+		double[] leftX = new double[size];
+		double[] leftZ = new double[size];
+		double[] rightX = new double[size];
+		double[] rightZ = new double[size];
+		double[] height = new double[size];
+		double sideX = width;
+		double sideZ = 0.0D;
+
+		for (int i = 0; i < size; i++) {
+			RoutePoint point = points.get(i);
+			double directionX;
+			double directionZ;
+
+			if (i == 0) {
+				directionX = points.get(1).x() - point.x();
+				directionZ = points.get(1).z() - point.z();
+			} else if (i == size - 1) {
+				directionX = point.x() - points.get(size - 2).x();
+				directionZ = point.z() - points.get(size - 2).z();
+			} else {
+				directionX = points.get(i + 1).x() - points.get(i - 1).x();
+				directionZ = points.get(i + 1).z() - points.get(i - 1).z();
+			}
+
+			double length = Math.sqrt(directionX * directionX + directionZ * directionZ);
+
+			if (length > 1.0E-6D) {
+				sideX = -directionZ / length * width;
+				sideZ = directionX / length * width;
+			}
+			// A pure vertical step keeps the previous direction.
+
+			// Just above the floor the player walks on, not in the block centre.
+			leftX[i] = point.x() + sideX;
+			leftZ[i] = point.z() + sideZ;
+			rightX[i] = point.x() - sideX;
+			rightZ[i] = point.z() - sideZ;
+			height[i] = point.y() + 0.05D;
+		}
+
 		for (int i = 0; i < size - 1; i++) {
 			RoutePoint from = points.get(i);
 			RoutePoint to = points.get(i + 1);
@@ -91,7 +141,12 @@ public final class RouteRenderer {
 			}
 
 			int color = i + 1 < size * 3 / 4 ? PATH_COLOR : PATH_COLOR_FAR;
-			drawRibbon(pose, buffer, from, to, width, color);
+			drawQuad(pose, buffer,
+					leftX[i], height[i], leftZ[i],
+					leftX[i + 1], height[i + 1], leftZ[i + 1],
+					rightX[i + 1], height[i + 1], rightZ[i + 1],
+					rightX[i], height[i], rightZ[i],
+					color);
 		}
 
 		// Small cubes so the route is visible even when a segment is seen edge on.
@@ -135,36 +190,7 @@ public final class RouteRenderer {
 		}
 	}
 
-	/** One horizontal and one vertical quad along a segment. */
-	private static void drawRibbon(PoseStack.Pose pose, VertexConsumer buffer, RoutePoint from, RoutePoint to,
-			double width, int color) {
-		double dx = to.x() - from.x();
-		double dy = to.y() - from.y();
-		double dz = to.z() - from.z();
-		double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-		if (length < 1.0E-4D) {
-			return;
-		}
-
-		double offsetX = -dz / length * width;
-		double offsetZ = dx / length * width;
-
-		drawQuad(pose, buffer,
-				from.x() + offsetX, from.y(), from.z() + offsetZ,
-				to.x() + offsetX, to.y(), to.z() + offsetZ,
-				to.x() - offsetX, to.y(), to.z() - offsetZ,
-				from.x() - offsetX, from.y(), from.z() - offsetZ,
-				color);
-
-		drawQuad(pose, buffer,
-				from.x(), from.y() + width, from.z(),
-				to.x(), to.y() + width, to.z(),
-				to.x(), to.y() - width, to.z(),
-				from.x(), from.y() - width, from.z(),
-				color);
-	}
-
+	/** A flat quad of the strip between two neighbouring route points. */
 	private static void drawQuad(PoseStack.Pose pose, VertexConsumer buffer,
 			double ax, double ay, double az,
 			double bx, double by, double bz,

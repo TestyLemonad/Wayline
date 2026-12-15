@@ -26,12 +26,12 @@ final class MinimapRoutePainter {
 	private static final int PATH_COLOR = 0xE035E0C8;
 	private static final int OUTLINE_COLOR = 0xE0000000;
 	private static final int GOAL_COLOR = 0xFFFFD54A;
-	/** Turquoise core of the line, in screen pixels. */
-	private static final int CORE_HALF = 1;
-	/** Dark underlay under the core, in screen pixels (5 px wide). */
-	private static final int OUTLINE_HALF = 2;
-	/** The goal marker, in screen pixels, before Xaero's own scale. */
-	private static final int GOAL_HALF = 3;
+	/** Dark outline of the line, in screen pixels: 3 px wide. */
+	private static final int OUTLINE_BEFORE = 1;
+	private static final int OUTLINE_AFTER = 2;
+	/** Turquoise core of the line, in screen pixels: 2 px wide. */
+	private static final int CORE_BEFORE = 1;
+	private static final int CORE_AFTER = 1;
 	/** Segments are clipped to this box around the element, in screen pixels. */
 	private static final double CLIP_LIMIT = 4096.0D;
 	/** Each segment is drawn this far past both of its ends, in screen pixels: it heals the joints between consecutive segments. */
@@ -96,12 +96,13 @@ final class MinimapRoutePainter {
 				}
 
 				if (element.goal()) {
+					// A fixed 2x2 px point in screen pixels: no map zoom and no
+					// Xaero marker scale may grow it into a frame around the map.
 					double pixel = 1.0D / scale;
-					double scaleUp = optionalScale > 0.0F ? optionalScale : 1.0F;
 					pose.pushPose();
 
 					try {
-						pose.scale((float) (pixel * scaleUp), (float) (pixel * scaleUp), 1.0F);
+						pose.scale((float) pixel, (float) pixel, 1.0F);
 						drawGoalMarker(graphics);
 					} finally {
 						pose.popPose();
@@ -146,24 +147,29 @@ final class MinimapRoutePainter {
 		// Two full passes per segment: every dark square first, then every
 		// turquoise one - alternating per pixel would let the next square's
 		// underlay eat the core that was just drawn.
-		stroke(graphics, fromX, fromY, toX, toY, steps, OUTLINE_HALF, OUTLINE_COLOR);
-		stroke(graphics, fromX, fromY, toX, toY, steps, CORE_HALF, PATH_COLOR);
+		stroke(graphics, fromX, fromY, toX, toY, steps, OUTLINE_BEFORE, OUTLINE_AFTER, OUTLINE_COLOR);
+		stroke(graphics, fromX, fromY, toX, toY, steps, CORE_BEFORE, CORE_AFTER, PATH_COLOR);
 	}
 
-	/** A chain of overlapping squares from one point to another, all in screen pixels. */
+	/**
+	 * A chain of overlapping rectangles from one point to another, all in screen
+	 * pixels: {@code before} pixels to the top-left of the path and {@code after}
+	 * to the bottom-right, so the rectangle is {@code before + after} wide.
+	 */
 	private static void stroke(MinimapElementGraphics graphics, double fromX, double fromY,
-			double toX, double toY, int steps, int half, int color) {
+			double toX, double toY, int steps, int before, int after, int color) {
 		for (int step = 0; step <= steps; step++) {
 			double t = step / (double) steps;
 			int x = (int) Math.round(fromX + (toX - fromX) * t);
 			int y = (int) Math.round(fromY + (toY - fromY) * t);
-			graphics.fill(x - half, y - half, x + half + 1, y + half + 1, color);
+			graphics.fill(x - before, y - before, x + after, y + after, color);
 		}
 	}
 
+	/** The goal point: a 2x2 px dot with a 1 px dark ring, in screen pixels. */
 	private static void drawGoalMarker(MinimapElementGraphics graphics) {
-		graphics.fill(-GOAL_HALF - 1, -GOAL_HALF - 1, GOAL_HALF + 2, GOAL_HALF + 2, OUTLINE_COLOR);
-		graphics.fill(-GOAL_HALF, -GOAL_HALF, GOAL_HALF + 1, GOAL_HALF + 1, GOAL_COLOR);
+		graphics.fill(-2, -2, 2, 2, OUTLINE_COLOR);
+		graphics.fill(-1, -1, 1, 1, GOAL_COLOR);
 	}
 
 	/**

@@ -7,6 +7,8 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import ru.testylemonad.wayline.config.WaylineConfig;
 import ru.testylemonad.wayline.xaero.XaeroWaypoints;
@@ -418,8 +420,13 @@ public final class Navigation {
 	}
 
 	private static MovementProfile profile(LocalPlayer player, WaylineConfig config) {
-		boolean elytra = config.useElytra
-				&& (player.isFallFlying() || player.getItemBySlot(EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.ELYTRA));
+		// Falls of any depth are only safe with a working elytra in the chest
+		// (a broken one cannot glide) or while actually flying in creative.
+		// Everything else must respect config.maxFallDistance.
+		ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
+		boolean workingElytra = chest.is(Items.ELYTRA) && chest.getDamageValue() < chest.getMaxDamage();
+		boolean flying = player.getAbilities().flying;
+		boolean elytra = (config.useElytra && workingElytra) || flying;
 		return new MovementProfile(elytra, config.allowJumping, config.allowLadders, config.allowWater, config.allowDangerousBlocks);
 	}
 
