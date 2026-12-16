@@ -138,6 +138,29 @@ jobs:
           fi
           echo "built $expected"
 
+      - name: Verify packaged metadata and icon
+        env:
+          MOD_VERSION: ${{ needs.prepare.outputs.version }}
+          MINECRAFT_VERSION: ${{ matrix.minecraft }}
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          version = os.environ["MOD_VERSION"]
+          minecraft = os.environ["MINECRAFT_VERSION"]
+          jar = Path(f"build/libs/Wayline-{version}-fabric-{minecraft}.jar")
+          with ZipFile(jar) as archive:
+              metadata = json.loads(archive.read("fabric.mod.json"))
+              assert metadata["version"] == version
+              assert metadata["depends"]["minecraft"] == f"~{minecraft}"
+              assert metadata["environment"] == "client"
+              assert archive.read(metadata["icon"]) == Path("icon.png").read_bytes()
+          print(f"Verified metadata and icon in {jar}")
+          PYCODE
+
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
