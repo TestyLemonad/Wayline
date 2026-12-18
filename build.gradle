@@ -1,5 +1,12 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	// Loom ships two flavours behind one version: `net.fabricmc.fabric-loom`
+	// is the no-remap flavour for unobfuscated game jars (the 26.x line), and
+	// `net.fabricmc.fabric-loom-remap` is the remapping flavour the obfuscated
+	// 1.21.x jars need. Both are only declared here; which one is applied is
+	// decided below, once gradle/versions.json has said whether this target is
+	// obfuscated - the plugins block itself may only read gradle.properties.
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
 	id 'maven-publish'
 }
 
@@ -27,6 +34,25 @@ def compatName = (findProperty('compat') ?: versionTarget?.compat)?.toString()
 // Mojang's official mappings; since 26.1 the jars are unobfuscated and Loom
 // must not be given any mappings at all. Set per target in gradle/versions.json.
 def mappingsMode = (findProperty('mappings') ?: versionTarget?.mappings ?: 'none').toString()
+
+// Pick the Loom flavour that matches the target: the no-remap plugin refuses
+// Mojang mappings outright, the remap plugin is the one that understands them.
+if (mappingsMode == 'official') {
+	apply plugin: 'net.fabricmc.fabric-loom-remap'
+
+	// In remap mode the production jar is remapJar's output, not the plain jar
+	// (which carries the dev classes and sits in build/devlibs). Give both
+	// remapped jars the very names the no-remap builds produce, so CI, the
+	// artifacts and the release can treat every target the same.
+	tasks.named('remapJar') {
+		archiveClassifier = "fabric-${minecraftVersion}"
+	}
+	tasks.named('remapSourcesJar') {
+		archiveClassifier = "fabric-${minecraftVersion}-sources"
+	}
+} else {
+	apply plugin: 'net.fabricmc.fabric-loom'
+}
 
 // Xaero's jars are pinned per game version: resolving the newest with "+" would
 // make every build depend on their Maven being reachable and could change the
