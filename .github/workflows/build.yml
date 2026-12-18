@@ -1,5 +1,18 @@
-name: Build and release
+name: Build
 
+# Three ways to run this workflow:
+#   * by hand (workflow_dispatch): every supported Minecraft version is built and
+#     the jars are uploaded as GitHub Actions artifacts. No release is created.
+#   * on a pull request (opened, synchronized, reopened): the same matrix runs
+#     as a test build so a broken change is caught before the merge. No release
+#     is created: the release job only runs for push events.
+#   * by merging a version.json change into main: the builds run in two phases.
+#     First the priority targets (flag "priority": true in gradle/versions.json,
+#     currently 1.21.11 and 26.4) build and their jars create the GitHub Release
+#     right away; then the remaining versions build and each finished jar is
+#     attached to that same release as it becomes ready. Only main releases: a
+#     version bump sitting on a branch must not publish anything before the pull
+#     request is merged.
 on:
   workflow_dispatch:
   pull_request:
@@ -9,164 +22,225 @@ on:
     paths:
       - 'version.json'
 
+permissions:
+  contents: write
+  checks: write
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
-
 jobs:
   prepare:
-    name: Read mod version and build matrix
+    name: Read version and matrix
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.info.outputs.version }}
-      priority_matrix: ${{ steps.info.outputs.priority_matrix }}
-      rest_matrix: ${{ steps.info.outputs.rest_matrix }}
-      has_rest: ${{ steps.info.outputs.has_rest }}
+      version: ${{ steps.read.outputs.version }}
+      priority_matrix: ${{ steps.read.outputs.priority_matrix }}
+      rest_matrix: ${{ steps.read.outputs.rest_matrix }}
+      has_rest: ${{ steps.read.outputs.has_rest }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Read mod version and build matrix
-        id: info
+      - name: Read version.json and gradle/versions.json
+        id: read
         run: |
-          version=$(jq -r '.version' version.json)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
 
-          # The targets flagged "priority" in gradle/versions.json are built
-          # first: their jars create the GitHub Release right away, and the
-          # remaining targets are attached to that same release as each of
-          # their builds finishes.
-          priority_matrix="$(jq -c '{include: [.targets[] | select(.priority == true) | {minecraft, fabricApi, java, compat}]}' gradle/versions.json)"
-          rest_matrix="$(jq -c '{include: [.targets[] | select(.priority != true) | {minecraft, fabricApi, java, compat}]}' gradle/versions.json)"
-          echo "priority_matrix=$priority_matrix" >> "$GITHUB_OUTPUT"
-          echo "rest_matrix=$rest_matrix" >> "$GITHUB_OUTPUT"
-
-          if [ "$(echo "$priority_matrix" | jq '.include | length')" -eq 0 ]; then
-            echo "::error::gradle/versions.json has no target flagged \"priority\": true; the release would have nothing to start with."
+          # version.json holds exactly one line: the version number, nothing else.
+          version="$(head -n 1 version.json | tr -d '[:space:]')"
+          if [ -z "$version" ]; then
+            echo "::error file=version.json::version.json is empty; it must contain only the version number"
             exit 1
           fi
-          if [ "$(echo "$rest_matrix" | jq '.include | length')" -gt 0 ]; then
-            echo "has_rest=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_rest=false" >> "$GITHUB_OUTPUT"
+
+          # The targets flagged "priority" build first: their jars create the
+          # release immediately, the rest is attached to it as builds finish.
+          priority_matrix="$(jq -c '{include: [.targets[] | select(.priority == true) | {minecraft: .minecraft, fabricApi: .fabricApi, java: .java, compat: .compat}]}' gradle/versions.json)"
+          rest_matrix="$(jq -c '{include: [.targets[] | select(.priority != true) | {minecraft: .minecraft, fabricApi: .fabricApi, java: .java, compat: .compat}]}' gradle/versions.json)"
+
+          priority_count="$(echo "$priority_matrix" | jq '.include | length')"
+          rest_count="$(echo "$rest_matrix" | jq '.include | length')"
+          if [ "$((priority_count + rest_count))" -eq 0 ]; then
+            echo "::error file=gradle/versions.json::no build targets configured"
+            exit 1
           fi
+          if [ "$priority_count" -eq 0 ]; then
+            echo "::error file=gradle/versions.json::no target is flagged \"priority\": true; the release would have nothing to start with"
+            exit 1
+          fi
+          if [ "$rest_count" -gt 0 ]; then
+            has_rest=true
+          else
+            has_rest=false
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "priority_matrix=$priority_matrix" >> "$GITHUB_OUTPUT"
+          echo "rest_matrix=$rest_matrix" >> "$GITHUB_OUTPUT"
+          echo "has_rest=$has_rest" >> "$GITHUB_OUTPUT"
+
+          echo "Wayline $version will be built for:"
+          echo "$priority_matrix" | jq -r '.include[] | "  Minecraft \(.minecraft) (Fabric API \(.fabricApi), Java \(.java)) [priority]"'
+          echo "$rest_matrix" | jq -r '.include[] | "  Minecraft \(.minecraft) (Fabric API \(.fabricApi), Java \(.java))"'
 
   build_priority:
     name: Build for Minecraft ${{ matrix.minecraft }}
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
-      max-parallel: 2
       fail-fast: false
-      matrix: ${{ fromJSON(needs.prepare.outputs.priority_matrix) }}
+      # Two at a time: four cold runners started at once make Maven Central answer
+      # 429 Too Many Requests, which loses the build for no reason of ours.
+      max-parallel: 2
+      matrix: ${{ fromJson(needs.prepare.outputs.priority_matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Set up Java ${{ matrix.java }}
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
-      - name: Validate versions.json entry
-        run: |
-          test -d "src/compat/${{ matrix.compat }}/java" || { echo "compat source set '${{ matrix.compat }}' does not exist"; exit 1; }
-
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build for Minecraft ${{ matrix.minecraft }}
-        run: ./gradlew build -Pminecraft_version=${{ matrix.minecraft }} -Pfabric_api_version=${{ matrix.fabricApi }} -Pcompat=${{ matrix.compat }} -Pjava_version=${{ matrix.java }}
-
-      - name: Check the produced jar
+      - name: Build (Minecraft ${{ matrix.minecraft }})
         run: |
-          shopt -s nullglob
-          jars=(build/libs/Wayline-${{ matrix.minecraft }}-fabric-${{ matrix.minecraft }}-*.jar)
-          if [ ${#jars[@]} -ne 1 ] || [ -n "$(find build/libs -name '*-sources.jar' -print -quit)" ]; then
-            echo "Expected exactly one jar named Wayline-<mc>-fabric-<mc>-<version>.jar, found:" >&2
-            ls -la build/libs >&2
+          set -o pipefail
+          ./gradlew build --no-daemon --stacktrace \
+            -Pminecraft_version=${{ matrix.minecraft }} \
+            -Pfabric_api_version=${{ matrix.fabricApi }} \
+            -Pjava_release=${{ matrix.java }} \
+            -Pcompat=${{ matrix.compat }} \
+            2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      # A failed build has to be understandable without downloading the job log,
+      # so the interesting part of it is also published as a check run. Skipped
+      # on pull requests from forks: their read-only token cannot create checks.
+      - name: Publish failure diagnostics
+        if: >-
+          failure() &&
+          (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/gradle.log"
+          [ -f "$log" ] || exit 0
+          text="$(grep -E 'error:|What went wrong|Could not resolve|FAILURE:|Caused by:|> Could not' "$log" | head -n 60 || true)"
+          [ -n "$text" ] || text="$(tail -n 40 "$log")"
+          jq -n \
+            --arg sha "$GITHUB_SHA" \
+            --arg name "Wayline build diagnostics (Minecraft ${{ matrix.minecraft }})" \
+            --arg title "Build failed for Minecraft ${{ matrix.minecraft }}" \
+            --arg text "$text" \
+            '{name: $name, head_sha: $sha, status: "completed", conclusion: "failure",
+              output: {title: $title, summary: "The part of the Gradle log that explains the failure", text: $text}}' \
+            > "$RUNNER_TEMP/check.json"
+          gh api -X POST "repos/${{ github.repository }}/check-runs" \
+            -H "Accept: application/vnd.github+json" \
+            --input "$RUNNER_TEMP/check.json" > /dev/null
+
+      # The artifact and release names are part of what users download, so they are
+      # checked rather than assumed: Wayline-<mod version>-fabric-<Minecraft version>.
+      - name: Check the jar name
+        run: |
+          set -euo pipefail
+          expected="build/libs/Wayline-${{ needs.prepare.outputs.version }}-fabric-${{ matrix.minecraft }}.jar"
+          if [ ! -f "$expected" ]; then
+            echo "::error::expected $expected was not built"
+            ls -l build/libs
             exit 1
           fi
+          echo "built $expected"
 
-      - name: Check the jar contents
-        run: |
-          metadata=$(unzip -p build/libs/Wayline-${{ matrix.minecraft }}-fabric-${{ matrix.minecraft }}-*.jar fabric.mod.json)
-          echo "$metadata" | grep -F '"version": "0.2.2"'
-          echo "$metadata" | grep -F "\"minecraft\": \"~${{ matrix.minecraft }}\""
-          test -f src/main/resources/assets/wayline/icon.png
-          unzip -l build/libs/Wayline-${{ matrix.minecraft }}-fabric-${{ matrix.minecraft }}-*.jar | grep -F "assets/wayline/icon.png"
-
-      - name: Build failure diagnostics
-        if: failure()
-        run: |
-          echo "== Java version used by the build =="
-          java -version || true
-          echo "== Compat sources present =="
-          ls -la "src/compat/${{ matrix.compat }}/java/ru/testylemonad/wayline/compat" || true
-          echo "== Full Gradle error report =="
-          cat build/reports/tasks/*.txt 2>/dev/null || true
-          cat build/reports/configuration-cache/**/*.txt 2>/dev/null || true
-          find . -name "configuration-cache-report.html" -exec sh -c 'echo "== $1 =="; sed -e "s/<[^>]*>//g" "$1" | head -100' _ {} \; 2>/dev/null || true
-          echo "== Gradle daemon output =="
-          find ~/.gradle -name "daemon-*.out.log" -exec sh -c 'echo "== $1 =="; tail -200 "$1"' _ {} \; 2>/dev/null || true
-          echo "== Last 1000 lines of the build output (if captured) =="
-          find build -name "*.log" -exec sh -c 'echo "== $1 =="; tail -1000 "$1"' _ {} \; 2>/dev/null || true
-          echo "== Files under build/ =="
-          find build -type f 2>/dev/null | head -100 || true
+      - name: Verify packaged metadata and icon
         env:
-          GRADLE_OPTS: "-Dorg.gradle.configuration-cache=false"
+          MOD_VERSION: ${{ needs.prepare.outputs.version }}
+          MINECRAFT_VERSION: ${{ matrix.minecraft }}
+          JAVA_VERSION: ${{ matrix.java }}
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
 
-      - name: Upload build artifact
+          version = os.environ["MOD_VERSION"]
+          minecraft = os.environ["MINECRAFT_VERSION"]
+          java = os.environ["JAVA_VERSION"]
+          jar = Path(f"build/libs/Wayline-{version}-fabric-{minecraft}.jar")
+          with ZipFile(jar) as archive:
+              metadata = json.loads(archive.read("fabric.mod.json"))
+              assert metadata["version"] == version
+              assert metadata["depends"]["minecraft"] == f"~{minecraft}"
+              assert metadata["depends"]["java"] == f">={java}"
+              assert metadata["environment"] == "client"
+              assert archive.read(metadata["icon"]) == Path("icon.png").read_bytes()
+          print(f"Verified metadata and icon in {jar}")
+          PYCODE
+
+      - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
           name: Wayline-${{ matrix.minecraft }}
-          path: build/libs/
+          path: build/libs/*.jar
+          if-no-files-found: error
 
   release:
-    name: Create the GitHub Release with the first jars
+    name: Publish GitHub release
     needs: [prepare, build_priority]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Download the first jars
         uses: actions/download-artifact@v4
         with:
-          pattern: Wayline-*
+          path: jars
           merge-multiple: true
-          path: jars/
 
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          version="${{ needs.prepare.outputs.version }}"
-          tag="v$version"
-          notes="Wayline $version. Jars for the priority Minecraft versions are attached first; the remaining supported versions are attached as their builds finish."
+          set -euo pipefail
 
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists, attaching the first jars."
-            gh release upload "$tag" jars/* --clobber --repo "$GITHUB_REPOSITORY"
+          ls -l jars
+          tag="v${VERSION}"
+
+          # Re-running the workflow after a cancelled build must not fail on an
+          # existing release: create it when missing, upload the jars either way.
+          # The remaining versions are attached later, as their builds finish.
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" jars/*.jar --clobber
           else
-            gh release create "$tag" jars/* --repo "$GITHUB_REPOSITORY" \
-              --title "$tag" \
-              --notes "$notes"
+            gh release create "$tag" jars/*.jar \
+              --title "Wayline ${VERSION}" \
+              --target "$GITHUB_SHA" \
+              --notes "Wayline ${VERSION} for every supported Minecraft version. Pick the jar that matches your game version. The jars for the priority versions are attached first; the remaining versions are attached as their builds finish."
           fi
 
       - name: List the jars attached so far
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          tag="v${{ needs.prepare.outputs.version }}"
-          attached="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
-            | sed -nE 's/^Wayline-([0-9.]+)-fabric-[0-9.]+-.*\.jar$/\1/p' | sort -V | tr '\n' ' ')"
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
-            --notes "Wayline ${{ needs.prepare.outputs.version }}. Attached so far: ${attached}. The remaining supported Minecraft versions are attached as their builds finish."
+          set -euo pipefail
+          tag="v${VERSION}"
+          attached="$(gh release view "$tag" --json assets --jq '.assets[].name' \
+            | sed -nE 's/^Wayline-.*-fabric-([0-9.]+)\.jar$/\1/p' | sort -V | tr '\n' ' ')"
+          gh release edit "$tag" \
+            --notes "Wayline ${VERSION} for every supported Minecraft version. Pick the jar that matches your game version. Attached so far: ${attached}. The remaining versions are attached as their builds finish."
 
   build_rest:
     name: Build for Minecraft ${{ matrix.minecraft }}
@@ -178,85 +252,125 @@ jobs:
       && needs.release.result != 'cancelled'
       && needs.prepare.outputs.has_rest == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 40
     strategy:
-      max-parallel: 2
       fail-fast: false
-      matrix: ${{ fromJSON(needs.prepare.outputs.rest_matrix) }}
+      # Two at a time: four cold runners started at once make Maven Central answer
+      # 429 Too Many Requests, which loses the build for no reason of ours.
+      max-parallel: 2
+      matrix: ${{ fromJson(needs.prepare.outputs.rest_matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Set up Java ${{ matrix.java }}
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
-      - name: Validate versions.json entry
-        run: |
-          test -d "src/compat/${{ matrix.compat }}/java" || { echo "compat source set '${{ matrix.compat }}' does not exist"; exit 1; }
-
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build for Minecraft ${{ matrix.minecraft }}
-        run: ./gradlew build -Pminecraft_version=${{ matrix.minecraft }} -Pfabric_api_version=${{ matrix.fabricApi }} -Pcompat=${{ matrix.compat }} -Pjava_version=${{ matrix.java }}
-
-      - name: Check the produced jar
+      - name: Build (Minecraft ${{ matrix.minecraft }})
         run: |
-          shopt -s nullglob
-          jars=(build/libs/Wayline-${{ matrix.minecraft }}-fabric-${{ matrix.minecraft }}-*.jar)
-          if [ ${#jars[@]} -ne 1 ] || [ -n "$(find build/libs -name '*-sources.jar' -print -quit)" ]; then
-            echo "Expected exactly one jar named Wayline-<mc>-fabric-<mc>-<version>.jar, found:" >&2
-            ls -la build/libs >&2
+          set -o pipefail
+          ./gradlew build --no-daemon --stacktrace \
+            -Pminecraft_version=${{ matrix.minecraft }} \
+            -Pfabric_api_version=${{ matrix.fabricApi }} \
+            -Pjava_release=${{ matrix.java }} \
+            -Pcompat=${{ matrix.compat }} \
+            2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      # A failed build has to be understandable without downloading the job log,
+      # so the interesting part of it is also published as a check run. Skipped
+      # on pull requests from forks: their read-only token cannot create checks.
+      - name: Publish failure diagnostics
+        if: >-
+          failure() &&
+          (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/gradle.log"
+          [ -f "$log" ] || exit 0
+          text="$(grep -E 'error:|What went wrong|Could not resolve|FAILURE:|Caused by:|> Could not' "$log" | head -n 60 || true)"
+          [ -n "$text" ] || text="$(tail -n 40 "$log")"
+          jq -n \
+            --arg sha "$GITHUB_SHA" \
+            --arg name "Wayline build diagnostics (Minecraft ${{ matrix.minecraft }})" \
+            --arg title "Build failed for Minecraft ${{ matrix.minecraft }}" \
+            --arg text "$text" \
+            '{name: $name, head_sha: $sha, status: "completed", conclusion: "failure",
+              output: {title: $title, summary: "The part of the Gradle log that explains the failure", text: $text}}' \
+            > "$RUNNER_TEMP/check.json"
+          gh api -X POST "repos/${{ github.repository }}/check-runs" \
+            -H "Accept: application/vnd.github+json" \
+            --input "$RUNNER_TEMP/check.json" > /dev/null
+
+      # The artifact and release names are part of what users download, so they are
+      # checked rather than assumed: Wayline-<mod version>-fabric-<Minecraft version>.
+      - name: Check the jar name
+        run: |
+          set -euo pipefail
+          expected="build/libs/Wayline-${{ needs.prepare.outputs.version }}-fabric-${{ matrix.minecraft }}.jar"
+          if [ ! -f "$expected" ]; then
+            echo "::error::expected $expected was not built"
+            ls -l build/libs
             exit 1
           fi
+          echo "built $expected"
 
-      - name: Check the jar contents
-        run: |
-          metadata=$(unzip -p build/libs/Wayline-${{ matrix.minecraft }}-fabric-${{ matrix.minecraft }}-*.jar fabric.mod.json)
-          echo "$metadata" | grep -F '"version": "0.2.2"'
-          echo "$metadata" | grep -F "\"minecraft\": \"~${{ matrix.minecraft }}\""
-          test -f src/main/resources/assets/wayline/icon.png
-          unzip -l build/libs/Wayline-${{ matrix.minecraft }}-fabric-${{ matrix.minecraft }}-*.jar | grep -F "assets/wayline/icon.png"
-
-      - name: Build failure diagnostics
-        if: failure()
-        run: |
-          echo "== Java version used by the build =="
-          java -version || true
-          echo "== Compat sources present =="
-          ls -la "src/compat/${{ matrix.compat }}/java/ru/testylemonad/wayline/compat" || true
-          echo "== Full Gradle error report =="
-          cat build/reports/tasks/*.txt 2>/dev/null || true
-          cat build/reports/configuration-cache/**/*.txt 2>/dev/null || true
-          find . -name "configuration-cache-report.html" -exec sh -c 'echo "== $1 =="; sed -e "s/<[^>]*>//g" "$1" | head -100' _ {} \; 2>/dev/null || true
-          echo "== Gradle daemon output =="
-          find ~/.gradle -name "daemon-*.out.log" -exec sh -c 'echo "== $1 =="; tail -200 "$1"' _ {} \; 2>/dev/null || true
-          echo "== Last 1000 lines of the build output (if captured) =="
-          find build -name "*.log" -exec sh -c 'echo "== $1 =="; tail -1000 "$1"' _ {} \; 2>/dev/null || true
-          echo "== Files under build/ =="
-          find build -type f 2>/dev/null | head -100 || true
+      - name: Verify packaged metadata and icon
         env:
-          GRADLE_OPTS: "-Dorg.gradle.configuration-cache=false"
+          MOD_VERSION: ${{ needs.prepare.outputs.version }}
+          MINECRAFT_VERSION: ${{ matrix.minecraft }}
+          JAVA_VERSION: ${{ matrix.java }}
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
 
-      - name: Upload build artifact
+          version = os.environ["MOD_VERSION"]
+          minecraft = os.environ["MINECRAFT_VERSION"]
+          java = os.environ["JAVA_VERSION"]
+          jar = Path(f"build/libs/Wayline-{version}-fabric-{minecraft}.jar")
+          with ZipFile(jar) as archive:
+              metadata = json.loads(archive.read("fabric.mod.json"))
+              assert metadata["version"] == version
+              assert metadata["depends"]["minecraft"] == f"~{minecraft}"
+              assert metadata["depends"]["java"] == f">={java}"
+              assert metadata["environment"] == "client"
+              assert archive.read(metadata["icon"]) == Path("icon.png").read_bytes()
+          print(f"Verified metadata and icon in {jar}")
+          PYCODE
+
+      - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
           name: Wayline-${{ matrix.minecraft }}
-          path: build/libs/
+          path: build/libs/*.jar
+          if-no-files-found: error
 
+      # On a release push this job attaches its jar to the release created from
+      # the priority builds, so every finished version lands in the release as it
+      # becomes ready. On pull requests there is no release and nothing to do.
       - name: Attach the jar to the release
         if: github.event_name == 'push' && needs.release.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          tag="v${{ needs.prepare.outputs.version }}"
-          gh release upload "$tag" build/libs/Wayline-*.jar --clobber --repo "$GITHUB_REPOSITORY"
+          set -euo pipefail
+          tag="v${VERSION}"
+          gh release upload "$tag" build/libs/*.jar --clobber
 
           # Keep the release notes in sync with what is actually attached.
-          attached="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
-            | sed -nE 's/^Wayline-([0-9.]+)-fabric-[0-9.]+-.*\.jar$/\1/p' | sort -V | tr '\n' ' ')"
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
-            --notes "Wayline ${{ needs.prepare.outputs.version }}. Attached so far: ${attached}. The remaining supported Minecraft versions are attached as their builds finish."
+          attached="$(gh release view "$tag" --json assets --jq '.assets[].name' \
+            | sed -nE 's/^Wayline-.*-fabric-([0-9.]+)\.jar$/\1/p' | sort -V | tr '\n' ' ')"
+          gh release edit "$tag" \
+            --notes "Wayline ${VERSION} for every supported Minecraft version. Pick the jar that matches your game version. Attached so far: ${attached}. The remaining versions are attached as their builds finish."
