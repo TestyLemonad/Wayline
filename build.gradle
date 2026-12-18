@@ -76,14 +76,15 @@ base {
 }
 
 repositories {
-	mavenCentral()
-	// Xaero's own Maven, used for the compile-only API surface of Xaero's
-	// Minimap. Nothing from it is bundled: at runtime the player's installed
-	// Xaero jar provides these classes.
+	// Xaero's own Maven first: these artifacts exist only here, and asking
+	// Maven Central for them first just earns rate-limit 429s that abort the
+	// whole resolution. Nothing from this repository is bundled: at runtime
+	// the player's installed Xaero jar provides these classes.
 	maven {
 		name = 'Xaero'
 		url = 'https://chocolateminecraft.com/maven'
 	}
+	mavenCentral()
 }
 
 dependencies {
