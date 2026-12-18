@@ -5,9 +5,6 @@ import java.util.List;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-
 import ru.testylemonad.wayline.compat.LevelDraw;
 import ru.testylemonad.wayline.compat.VersionedLevelRender;
 import ru.testylemonad.wayline.config.WaylineConfig;
@@ -33,11 +30,6 @@ public final class RouteRenderer {
 	private static final int PATH_COLOR_FAR = 0x4035E0C8;
 	private static final int GOAL_COLOR = 0xE0FFD54A;
 	private static final double GOAL_BEAM_WIDTH = 0.14D;
-	/**
-	 * Vanilla's debug quads: position and colour, no depth write, no culling
-	 * surprises, and a render type every supported version has.
-	 */
-	private static final RenderType GEOMETRY = RenderTypes.debugFilledBox();
 
 	private RouteRenderer() {
 	}
@@ -68,7 +60,10 @@ public final class RouteRenderer {
 
 		try {
 			pose.translate(-cameraX, -cameraY, -cameraZ);
-			context.submitCustomGeometry(pose, GEOMETRY,
+			// The adapter resolves vanilla's debug filled-box render type for
+			// this game version; position, colour and depth behave the same in
+			// every supported version, so the geometry itself is shared.
+			context.submitCustomGeometry(pose,
 					(matrix, buffer) -> drawRoute(matrix, buffer, route, config, cameraX, cameraY, cameraZ));
 		} finally {
 			pose.popPose();

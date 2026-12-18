@@ -23,6 +23,11 @@ def versionTargets = new groovy.json.JsonSlurper().parse(rootProject.file('gradl
 def versionTarget = versionTargets.find { it.minecraft == minecraftVersion }
 def compatName = (findProperty('compat') ?: versionTarget?.compat)?.toString()
 
+// Every game version before 26.1 ships obfuscated jars, so those builds need
+// Mojang's official mappings; since 26.1 the jars are unobfuscated and Loom
+// must not be given any mappings at all. Set per target in gradle/versions.json.
+def mappingsMode = (findProperty('mappings') ?: versionTarget?.mappings ?: 'none').toString()
+
 // Xaero's jars are pinned per game version: resolving the newest with "+" would
 // make every build depend on their Maven being reachable and could change the
 // compiled against API without a change here.
@@ -57,7 +62,13 @@ repositories {
 
 dependencies {
 	// Minecraft itself. Since 26.1 the game jars are unobfuscated, so no
-	// mappings dependency is required by Loom.
+	// mappings dependency is required by Loom; older versions are obfuscated
+	// and are mapped with Mojang's official mappings, which use the same
+	// names the shared sources are written in.
+	if (mappingsMode == 'official') {
+		mappings loom.officialMojangMappings()
+	}
+
 	minecraft "com.mojang:minecraft:${minecraftVersion}"
 
 	implementation "net.fabricmc:fabric-loader:${loader_version}"
@@ -117,9 +128,10 @@ tasks.withType(JavaCompile).configureEach {
 processResources {
 	inputs.property 'version', project.version
 	inputs.property 'minecraft_version', minecraftVersion
+	inputs.property 'java_version', javaRelease
 
 	filesMatching('fabric.mod.json') {
-		expand version: project.version, minecraft_version: minecraftVersion
+		expand version: project.version, minecraft_version: minecraftVersion, java_version: javaRelease
 	}
 
 }

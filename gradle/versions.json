@@ -1,11 +1,12 @@
 {
-  "comment": "Every Minecraft version Wayline is built for. The Gradle build defaults to the first entry, the GitHub Actions matrix builds all of them. \"compat\" names the source set in src/compat with the handful of calls whose API differs between game versions; xaeroMinimap, xaeroLib and xaeroWorldMap are the exact Xaero's Minimap, Xaero Lib and Xaero's World Map builds the mod is compiled against (see https://chocolateminecraft.com/maven).",
+  "comment": "Every Minecraft version Wayline is built for. The Gradle build defaults to the first entry, the GitHub Actions matrix builds all of them. \"compat\" names the source set in src/compat with the handful of calls whose API differs between game versions; \"mappings\": \"official\" marks the obfuscated game versions (everything before 26.1), for which Loom applies loom.officialMojangMappings(); \"priority\" marks the versions whose jars must be built first and land in the GitHub Release immediately, the rest is attached to the same release as its builds finish; xaeroMinimap, xaeroLib and xaeroWorldMap are the exact Xaero's Minimap, Xaero Lib and Xaero's World Map builds the mod is compiled against (see https://chocolateminecraft.com/maven).",
   "targets": [
     {
       "minecraft": "26.4",
       "fabricApi": "0.169.4+26.4",
       "java": 25,
       "compat": "26_4",
+      "priority": true,
       "xaeroMinimap": "26.6.5",
       "xaeroLib": "1.8.12",
       "xaeroWorldMap": "1.47.4"
@@ -36,6 +37,77 @@
       "xaeroMinimap": "26.6.2",
       "xaeroLib": "1.8.5",
       "xaeroWorldMap": "1.45.0"
+    },
+    {
+      "minecraft": "1.21.11",
+      "fabricApi": "0.141.7+1.21.11",
+      "java": 21,
+      "compat": "1_21_11",
+      "mappings": "official",
+      "priority": true,
+      "xaeroMinimap": "26.6.2",
+      "xaeroLib": "1.8.5",
+      "xaeroWorldMap": "1.47.2"
+    },
+    {
+      "minecraft": "1.21.10",
+      "fabricApi": "0.138.4+1.21.10",
+      "java": 21,
+      "compat": "1_21_10",
+      "mappings": "official",
+      "xaeroMinimap": "26.6.0",
+      "xaeroLib": "1.7.3",
+      "xaeroWorldMap": "1.47.0"
+    },
+    {
+      "minecraft": "1.21.8",
+      "fabricApi": "0.136.1+1.21.8",
+      "java": 21,
+      "compat": "1_21_8",
+      "mappings": "official",
+      "xaeroMinimap": "26.6.0",
+      "xaeroLib": "1.7.3",
+      "xaeroWorldMap": "1.47.0"
+    },
+    {
+      "minecraft": "1.21.5",
+      "fabricApi": "0.128.2+1.21.5",
+      "java": 21,
+      "compat": "1_21_5",
+      "mappings": "official",
+      "xaeroMinimap": "26.5.0",
+      "xaeroLib": "1.7.3",
+      "xaeroWorldMap": "1.46.0"
+    },
+    {
+      "minecraft": "1.21.4",
+      "fabricApi": "0.119.4+1.21.4",
+      "java": 21,
+      "compat": "1_21_4",
+      "mappings": "official",
+      "xaeroMinimap": "26.5.0",
+      "xaeroLib": "1.7.3",
+      "xaeroWorldMap": "1.46.0"
+    },
+    {
+      "minecraft": "1.21.3",
+      "fabricApi": "0.114.1+1.21.3",
+      "java": 21,
+      "compat": "1_21_3",
+      "mappings": "official",
+      "xaeroMinimap": "25.3.5",
+      "xaeroLib": "1.0.4",
+      "xaeroWorldMap": "1.40.6"
+    },
+    {
+      "minecraft": "1.21.1",
+      "fabricApi": "0.116.19+1.21.1",
+      "java": 21,
+      "compat": "1_21_1",
+      "mappings": "official",
+      "xaeroMinimap": "26.6.0",
+      "xaeroLib": "1.7.3",
+      "xaeroWorldMap": "1.47.0"
     }
   ]
 }
