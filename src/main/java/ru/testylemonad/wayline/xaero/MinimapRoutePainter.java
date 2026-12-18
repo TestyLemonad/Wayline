@@ -4,8 +4,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 
 import org.joml.Matrix4f;
 
-import xaero.hud.minimap.element.render.MinimapElementGraphics;
-
 /**
  * Paints the route on Xaero's maps as one solid line.
  *
@@ -48,7 +46,18 @@ final class MinimapRoutePainter {
 	private MinimapRoutePainter() {
 	}
 
-	static void paint(MinimapElementGraphics graphics, RouteMapElement element, double depth, float optionalScale,
+	/**
+	 * The two drawing operations the painter needs. Xaero's own graphics object
+	 * satisfies them on newer versions, vanilla's {@code GuiGraphics} on older ones,
+	 * and both arrive here through a small adapter in the version's renderer.
+	 */
+	interface RouteGraphics {
+		PoseStack pose();
+
+		void fill(int x1, int y1, int x2, int y2, int color);
+	}
+
+	static void paint(RouteGraphics graphics, RouteMapElement element, double depth, float optionalScale,
 			double partialX, double partialZ, boolean outOfBounds) {
 		PoseStack pose = graphics.pose();
 		pose.pushPose();
@@ -118,7 +127,7 @@ final class MinimapRoutePainter {
 	 * One segment of the line, from the previous element (given as the offset
 	 * from this one, in screen pixels) to this element at the origin.
 	 */
-	private static void drawSegment(MinimapElementGraphics graphics, double offsetX, double offsetY) {
+	private static void drawSegment(RouteGraphics graphics, double offsetX, double offsetY) {
 		double[] range = {0.0D, 1.0D};
 
 		if (!clipToBox(offsetX, offsetY, CLIP_LIMIT, range)) {
@@ -156,7 +165,7 @@ final class MinimapRoutePainter {
 	 * pixels: {@code before} pixels to the top-left of the path and {@code after}
 	 * to the bottom-right, so the rectangle is {@code before + after} wide.
 	 */
-	private static void stroke(MinimapElementGraphics graphics, double fromX, double fromY,
+	private static void stroke(RouteGraphics graphics, double fromX, double fromY,
 			double toX, double toY, int steps, int before, int after, int color) {
 		for (int step = 0; step <= steps; step++) {
 			double t = step / (double) steps;
@@ -167,7 +176,7 @@ final class MinimapRoutePainter {
 	}
 
 	/** The goal point: a 2x2 px dot with a 1 px dark ring, in screen pixels. */
-	private static void drawGoalMarker(MinimapElementGraphics graphics) {
+	private static void drawGoalMarker(RouteGraphics graphics) {
 		graphics.fill(-2, -2, 2, 2, OUTLINE_COLOR);
 		graphics.fill(-1, -1, 1, 1, GOAL_COLOR);
 	}

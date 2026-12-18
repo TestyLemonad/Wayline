@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 import ru.testylemonad.wayline.compat.VersionedKeys;
+import ru.testylemonad.wayline.compat.VersionedMessages;
 import ru.testylemonad.wayline.config.WaylineConfig;
 import ru.testylemonad.wayline.nav.Navigation;
 
@@ -72,7 +73,7 @@ public final class WaylineKeybinds {
 
 		while (reload.consumeClick()) {
 			int count = navigation.reload(client);
-			client.player.sendSystemMessage(Component.translatable("wayline.message.reloaded", count));
+			VersionedMessages.system(client.player, Component.translatable("wayline.message.reloaded", count));
 		}
 	}
 }

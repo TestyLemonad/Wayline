@@ -16,6 +16,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
 import ru.testylemonad.wayline.Wayline;
+import ru.testylemonad.wayline.compat.VersionedWorld;
 import ru.testylemonad.wayline.nav.WaypointTarget;
 
 /**
@@ -72,13 +73,14 @@ public final class XaeroWaypoints {
 			return "dim%1";
 		}
 
-		String path = dimension.identifier().getPath();
+		VersionedWorld.DimensionId id = VersionedWorld.dimensionId(dimension);
+		String path = id.path();
 
 		if (path.startsWith("dimension/")) {
 			path = path.substring("dimension/".length());
 		}
 
-		return "dim%" + dimension.identifier().getNamespace() + "$" + path;
+		return "dim%" + id.namespace() + "$" + path;
 	}
 
 	/** Every waypoint of the current world and dimension, closest first. */

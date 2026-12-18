@@ -8,7 +8,7 @@ public final class VersionedTerrain {
 	}
 
 	/** Whether an entity would collide with this block. */
-	public static boolean blocksMotion(BlockState state) {
+	public static boolean blocksMovement(BlockState state) {
 		return state.blocksMotion();
 	}
 }
