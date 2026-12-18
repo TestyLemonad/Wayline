@@ -6,8 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 
 /** Fabric's level render events for Minecraft 26.2, adapted to {@link LevelDraw}. */
 public final class VersionedLevelRender {
@@ -26,9 +25,9 @@ public final class VersionedLevelRender {
 		}
 
 		@Override
-		public void submitCustomGeometry(PoseStack poseStack, RenderType renderType,
-				SubmitNodeCollector.CustomGeometryRenderer renderer) {
-			context.submitNodeCollector().submitCustomGeometry(poseStack, renderType, renderer);
+		public void submitCustomGeometry(PoseStack poseStack, GeometryRenderer renderer) {
+			context.submitNodeCollector().submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(),
+					(pose, buffer) -> renderer.render(pose, buffer));
 		}
 
 		@Override

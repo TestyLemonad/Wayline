@@ -1,6 +1,7 @@
 package ru.testylemonad.wayline.nav;
 
 import ru.testylemonad.wayline.compat.VersionedTerrain;
+import ru.testylemonad.wayline.compat.VersionedWorld;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -46,7 +47,7 @@ public final class SnapshotBuilder {
 		int minZ = Math.max(startZ - radius, Math.min(startZ, goalZ) - HORIZONTAL_MARGIN);
 		int maxZ = Math.min(startZ + radius, Math.max(startZ, goalZ) + HORIZONTAL_MARGIN);
 
-		int worldMinY = level.getMinY();
+		int worldMinY = VersionedWorld.minY(level);
 		int worldMaxY = worldMinY + level.getHeight() - 1;
 		int goalYForBounds = goalY == UNKNOWN_GOAL_Y ? startY : goalY;
 		int minY = Math.max(worldMinY, Math.min(startY, goalYForBounds) - VERTICAL_MARGIN);

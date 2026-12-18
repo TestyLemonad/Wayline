@@ -1,5 +1,12 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	// Loom ships two flavours behind one version: `net.fabricmc.fabric-loom`
+	// is the no-remap flavour for unobfuscated game jars (the 26.x line), and
+	// `net.fabricmc.fabric-loom-remap` is the remapping flavour the obfuscated
+	// 1.21.x jars need. Both are only declared here; which one is applied is
+	// decided below, once gradle/versions.json has said whether this target is
+	// obfuscated - the plugins block itself may only read gradle.properties.
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
 	id 'maven-publish'
 }
 
@@ -23,6 +30,30 @@ def versionTargets = new groovy.json.JsonSlurper().parse(rootProject.file('gradl
 def versionTarget = versionTargets.find { it.minecraft == minecraftVersion }
 def compatName = (findProperty('compat') ?: versionTarget?.compat)?.toString()
 
+// Every game version before 26.1 ships obfuscated jars, so those builds need
+// Mojang's official mappings; since 26.1 the jars are unobfuscated and Loom
+// must not be given any mappings at all. Set per target in gradle/versions.json.
+def mappingsMode = (findProperty('mappings') ?: versionTarget?.mappings ?: 'none').toString()
+
+// Pick the Loom flavour that matches the target: the no-remap plugin refuses
+// Mojang mappings outright, the remap plugin is the one that understands them.
+if (mappingsMode == 'official') {
+	apply plugin: 'net.fabricmc.fabric-loom-remap'
+
+	// In remap mode the production jar is remapJar's output, not the plain jar
+	// (which carries the dev classes and sits in build/devlibs). Give both
+	// remapped jars the very names the no-remap builds produce, so CI, the
+	// artifacts and the release can treat every target the same.
+	tasks.named('remapJar') {
+		archiveClassifier = "fabric-${minecraftVersion}"
+	}
+	tasks.named('remapSourcesJar') {
+		archiveClassifier = "fabric-${minecraftVersion}-sources"
+	}
+} else {
+	apply plugin: 'net.fabricmc.fabric-loom'
+}
+
 // Xaero's jars are pinned per game version: resolving the newest with "+" would
 // make every build depend on their Maven being reachable and could change the
 // compiled against API without a change here.
@@ -45,42 +76,78 @@ base {
 }
 
 repositories {
-	mavenCentral()
-	// Xaero's own Maven, used for the compile-only API surface of Xaero's
-	// Minimap. Nothing from it is bundled: at runtime the player's installed
-	// Xaero jar provides these classes.
+	// Xaero's own Maven first: these artifacts exist only here, and asking
+	// Maven Central for them first just earns rate-limit 429s that abort the
+	// whole resolution. Nothing from this repository is bundled: at runtime
+	// the player's installed Xaero jar provides these classes.
 	maven {
 		name = 'Xaero'
 		url = 'https://chocolateminecraft.com/maven'
 	}
+	mavenCentral()
 }
 
 dependencies {
 	// Minecraft itself. Since 26.1 the game jars are unobfuscated, so no
-	// mappings dependency is required by Loom.
+	// mappings dependency is required by Loom; older versions are obfuscated
+	// and are mapped with Mojang's official mappings, which use the same
+	// names the shared sources are written in.
+	if (mappingsMode == 'official') {
+		mappings loom.officialMojangMappings()
+	}
+
 	minecraft "com.mojang:minecraft:${minecraftVersion}"
 
-	implementation "net.fabricmc:fabric-loader:${loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+	// Mod dependencies go through Loom's mod* configurations in remap mode:
+	// that is what remaps Fabric Loader and Fabric API from the namespace they
+	// ship in to the Mojang names the sources are written in. The plain
+	// configurations would leave the unremapped jars off the compile classpath
+	// and the build would drown in class_310 style errors. In the no-remap
+	// (26.x) mode the mod* configurations do not exist, so the plain ones are
+	// used there and everything is already in the same namespace anyway.
+	def loaderDep = "net.fabricmc:fabric-loader:${loader_version}"
+	def fabricApiDep = "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
 
 	// Compile-only integration with Xaero's Minimap. The "common" artifact is
 	// the loader independent half of the mod and carries the API classes; the
-	// "+" makes Gradle pick the newest build published for this game version.
-	compileOnly("xaero.minimap:xaerominimap-common-${minecraftVersion}:${xaeroMinimapVersion}") {
-		transitive = false
-	}
+	// pinned version is the newest build published for this game version.
+	def xaeroMinimapDep = "xaero.minimap:xaerominimap-common-${minecraftVersion}:${xaeroMinimapVersion}"
 	// Xaero's element rendering takes its own buffer type, which lives in Xaero
 	// Lib. Also compile only: the player's installed Xaero brings it at runtime.
-	compileOnly("xaero.lib:xaerolib-common-${minecraftVersion}:${xaeroLibVersion}") {
-		transitive = false
-	}
+	def xaeroLibDep = "xaero.lib:xaerolib-common-${minecraftVersion}:${xaeroLibVersion}"
 	// Xaero's World Map, compile only: Wayline's single mixin reaches into its
 	// waypoint right-click menu ("Build route"), and at runtime the player's
 	// installed World Map provides these classes. wayline.mixins.json plus the
 	// mixin plugin in fabric.mod.json keep the mixin inert when the World Map
 	// is not installed.
-	compileOnly("xaero.map:xaeroworldmap-common-${minecraftVersion}:${xaeroWorldMapVersion}") {
-		transitive = false
+	def xaeroWorldMapDep = "xaero.map:xaeroworldmap-common-${minecraftVersion}:${xaeroWorldMapVersion}"
+
+	if (mappingsMode == 'official') {
+		modImplementation loaderDep
+		modImplementation fabricApiDep
+
+		modCompileOnly(xaeroMinimapDep) {
+			transitive = false
+		}
+		modCompileOnly(xaeroLibDep) {
+			transitive = false
+		}
+		modCompileOnly(xaeroWorldMapDep) {
+			transitive = false
+		}
+	} else {
+		implementation loaderDep
+		implementation fabricApiDep
+
+		compileOnly(xaeroMinimapDep) {
+			transitive = false
+		}
+		compileOnly(xaeroLibDep) {
+			transitive = false
+		}
+		compileOnly(xaeroWorldMapDep) {
+			transitive = false
+		}
 	}
 }
 
@@ -99,9 +166,12 @@ sourceSets {
 }
 
 java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(javaRelease)
-	}
+	// Gradle itself runs on JDK 25 (Loom 1.19 requires it), and that same JDK
+	// compiles every target: the per-version `java_release` reaches javac as
+	// --release below, which is what pins the bytecode and the API level of
+	// the produced jar (Java 21 for the 1.21.x targets, 25 for the 26.x ones).
+	// A separate toolchain would force a second JDK onto every machine for no
+	// gain, so there is none.
 	withSourcesJar()
 
 	sourceCompatibility = JavaVersion.toVersion(javaRelease)
@@ -117,9 +187,10 @@ tasks.withType(JavaCompile).configureEach {
 processResources {
 	inputs.property 'version', project.version
 	inputs.property 'minecraft_version', minecraftVersion
+	inputs.property 'java_version', javaRelease
 
 	filesMatching('fabric.mod.json') {
-		expand version: project.version, minecraft_version: minecraftVersion
+		expand version: project.version, minecraft_version: minecraftVersion, java_version: javaRelease
 	}
 
 }

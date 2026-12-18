@@ -2,21 +2,17 @@ package ru.testylemonad.wayline;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 import ru.testylemonad.wayline.compat.VersionedKeys;
+import ru.testylemonad.wayline.compat.VersionedMessages;
 import ru.testylemonad.wayline.config.WaylineConfig;
 import ru.testylemonad.wayline.nav.Navigation;
 
 /** The five keys Wayline binds, and what they do. */
 public final class WaylineKeybinds {
-	private static final KeyMapping.Category CATEGORY =
-			KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Wayline.MOD_ID, "main"));
-
 	private static KeyMapping navigate;
 	private static KeyMapping nextWaypoint;
 	private static KeyMapping cancel;
@@ -28,18 +24,15 @@ public final class WaylineKeybinds {
 	}
 
 	public static void register() {
-		navigate = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.navigate", VersionedKeys.KEYBOARD, InputConstants.KEY_O, CATEGORY));
-		nextWaypoint = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.next_waypoint", VersionedKeys.KEYBOARD, InputConstants.KEY_P, CATEGORY));
-		cancel = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.cancel", VersionedKeys.KEYBOARD, InputConstants.KEY_L, CATEGORY));
-		toggleRoute = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.toggle_route", VersionedKeys.KEYBOARD, InputConstants.KEY_K, CATEGORY));
-		toggleInfo = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.toggle_info", VersionedKeys.KEYBOARD, InputConstants.KEY_J, CATEGORY));
-		reload = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.wayline.reload", VersionedKeys.KEYBOARD, InputConstants.KEY_R, CATEGORY));
+		// The category, the KeyMapping constructor and Fabric's registration
+		// helper all differ per game version; only the translation key and the
+		// default key are shared.
+		navigate = VersionedKeys.register("key.wayline.navigate", InputConstants.KEY_O);
+		nextWaypoint = VersionedKeys.register("key.wayline.next_waypoint", InputConstants.KEY_P);
+		cancel = VersionedKeys.register("key.wayline.cancel", InputConstants.KEY_L);
+		toggleRoute = VersionedKeys.register("key.wayline.toggle_route", InputConstants.KEY_K);
+		toggleInfo = VersionedKeys.register("key.wayline.toggle_info", InputConstants.KEY_J);
+		reload = VersionedKeys.register("key.wayline.reload", InputConstants.KEY_R);
 	}
 
 	public static void handle(Minecraft client) {
@@ -80,7 +73,7 @@ public final class WaylineKeybinds {
 
 		while (reload.consumeClick()) {
 			int count = navigation.reload(client);
-			client.player.sendSystemMessage(Component.translatable("wayline.message.reloaded", count));
+			VersionedMessages.system(client.player, Component.translatable("wayline.message.reloaded", count));
 		}
 	}
 }

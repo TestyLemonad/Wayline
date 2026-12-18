@@ -10,6 +10,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import ru.testylemonad.wayline.compat.VersionedMessages;
+import ru.testylemonad.wayline.compat.VersionedWorld;
 import ru.testylemonad.wayline.config.WaylineConfig;
 import ru.testylemonad.wayline.xaero.XaeroWaypoints;
 
@@ -102,7 +104,7 @@ public final class Navigation {
 			return;
 		}
 
-		String currentDimension = level.dimension().identifier().toString();
+		String currentDimension = VersionedWorld.dimensionId(level.dimension()).toString();
 
 		if (!currentDimension.equals(dimension)) {
 			dimension = currentDimension;
@@ -142,7 +144,7 @@ public final class Navigation {
 
 		if (!builder.step(level, config.sampleBudgetPerTick)) {
 			if (config.showActionBar && infoCooldown == 0) {
-				client.player.sendOverlayMessage(Component.translatable("wayline.hud.planning",
+				VersionedMessages.overlay(client.player, Component.translatable("wayline.hud.planning",
 						displayName(target)));
 				infoCooldown = config.actionBarIntervalTicks;
 			}
@@ -233,7 +235,7 @@ public final class Navigation {
 		}
 
 		if (config.showActionBar && infoCooldown == 0) {
-			client.player.sendOverlayMessage(Component.translatable("wayline.hud.line",
+			VersionedMessages.overlay(client.player, Component.translatable("wayline.hud.line",
 					displayName(target),
 					Math.round(remaining),
 					Route.formatDuration(remaining / Math.max(0.1D, averageSpeed(current, config))),
@@ -443,6 +445,6 @@ public final class Navigation {
 			return;
 		}
 
-		client.player.sendSystemMessage(Component.translatable(key, arguments));
+		VersionedMessages.system(client.player, Component.translatable(key, arguments));
 	}
 }
