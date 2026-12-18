@@ -97,27 +97,56 @@ dependencies {
 
 	minecraft "com.mojang:minecraft:${minecraftVersion}"
 
-	implementation "net.fabricmc:fabric-loader:${loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+	// Mod dependencies go through Loom's mod* configurations in remap mode:
+	// that is what remaps Fabric Loader and Fabric API from the namespace they
+	// ship in to the Mojang names the sources are written in. The plain
+	// configurations would leave the unremapped jars off the compile classpath
+	// and the build would drown in class_310 style errors. In the no-remap
+	// (26.x) mode the mod* configurations do not exist, so the plain ones are
+	// used there and everything is already in the same namespace anyway.
+	def loaderDep = "net.fabricmc:fabric-loader:${loader_version}"
+	def fabricApiDep = "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
 
 	// Compile-only integration with Xaero's Minimap. The "common" artifact is
 	// the loader independent half of the mod and carries the API classes; the
-	// "+" makes Gradle pick the newest build published for this game version.
-	compileOnly("xaero.minimap:xaerominimap-common-${minecraftVersion}:${xaeroMinimapVersion}") {
-		transitive = false
-	}
+	// pinned version is the newest build published for this game version.
+	def xaeroMinimapDep = "xaero.minimap:xaerominimap-common-${minecraftVersion}:${xaeroMinimapVersion}"
 	// Xaero's element rendering takes its own buffer type, which lives in Xaero
 	// Lib. Also compile only: the player's installed Xaero brings it at runtime.
-	compileOnly("xaero.lib:xaerolib-common-${minecraftVersion}:${xaeroLibVersion}") {
-		transitive = false
-	}
+	def xaeroLibDep = "xaero.lib:xaerolib-common-${minecraftVersion}:${xaeroLibVersion}"
 	// Xaero's World Map, compile only: Wayline's single mixin reaches into its
 	// waypoint right-click menu ("Build route"), and at runtime the player's
 	// installed World Map provides these classes. wayline.mixins.json plus the
 	// mixin plugin in fabric.mod.json keep the mixin inert when the World Map
 	// is not installed.
-	compileOnly("xaero.map:xaeroworldmap-common-${minecraftVersion}:${xaeroWorldMapVersion}") {
-		transitive = false
+	def xaeroWorldMapDep = "xaero.map:xaeroworldmap-common-${minecraftVersion}:${xaeroWorldMapVersion}"
+
+	if (mappingsMode == 'official') {
+		modImplementation loaderDep
+		modImplementation fabricApiDep
+
+		modCompileOnly(xaeroMinimapDep) {
+			transitive = false
+		}
+		modCompileOnly(xaeroLibDep) {
+			transitive = false
+		}
+		modCompileOnly(xaeroWorldMapDep) {
+			transitive = false
+		}
+	} else {
+		implementation loaderDep
+		implementation fabricApiDep
+
+		compileOnly(xaeroMinimapDep) {
+			transitive = false
+		}
+		compileOnly(xaeroLibDep) {
+			transitive = false
+		}
+		compileOnly(xaeroWorldMapDep) {
+			transitive = false
+		}
 	}
 }
 
