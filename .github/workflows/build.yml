@@ -100,11 +100,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK ${{ matrix.java }}
+      # Gradle always runs on JDK 25: Loom 1.19 requires it, and the per-target
+      # Java level (21 for the 1.21.x targets) is applied through -Pjava_release
+      # as javac's --release, not as the JVM that runs the build.
+      - name: Set up JDK 25 (Gradle and Loom)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ matrix.java }}
+          java-version: 25
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -263,11 +266,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK ${{ matrix.java }}
+      # Gradle always runs on JDK 25: Loom 1.19 requires it, and the per-target
+      # Java level (21 for the 1.21.x targets) is applied through -Pjava_release
+      # as javac's --release, not as the JVM that runs the build.
+      - name: Set up JDK 25 (Gradle and Loom)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ matrix.java }}
+          java-version: 25
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

@@ -110,9 +110,12 @@ sourceSets {
 }
 
 java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(javaRelease)
-	}
+	// Gradle itself runs on JDK 25 (Loom 1.19 requires it), and that same JDK
+	// compiles every target: the per-version `java_release` reaches javac as
+	// --release below, which is what pins the bytecode and the API level of
+	// the produced jar (Java 21 for the 1.21.x targets, 25 for the 26.x ones).
+	// A separate toolchain would force a second JDK onto every machine for no
+	// gain, so there is none.
 	withSourcesJar()
 
 	sourceCompatibility = JavaVersion.toVersion(javaRelease)
