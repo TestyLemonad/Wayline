@@ -2,8 +2,7 @@ package ru.testylemonad.wayline.xaero;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import net.minecraft.client.renderer.MultiBufferSource;
-
+import xaero.lib.client.graphics.XaeroBufferProvider;
 import xaero.common.graphics.renderer.multitexture.MultiTextureRenderTypeRendererProvider;
 import xaero.hud.minimap.element.render.MinimapElementGraphics;
 import xaero.hud.minimap.element.render.MinimapElementRenderInfo;
@@ -15,7 +14,7 @@ import ru.testylemonad.wayline.nav.Navigation;
 
 /**
  * Draws the route on Xaero's minimap in Minecraft 26.3, where Xaero's element
- * methods take `net.minecraft.client.renderer.MultiBufferSource.BufferSource`. The drawing itself is in
+ * methods take {@link xaero.lib.client.graphics.XaeroBufferProvider}. The drawing itself is in
  * {@link MinimapRoutePainter}, so only these signatures differ per version.
  */
 public final class WaylineMinimapRenderer extends MinimapElementRenderer<RouteMapElement, Object> {
@@ -35,19 +34,19 @@ public final class WaylineMinimapRenderer extends MinimapElementRenderer<RouteMa
 	@Override
 	public boolean renderElement(RouteMapElement element, boolean highlighted, boolean outOfBounds, double depth,
 			float optionalScale, double partialX, double partialZ, MinimapElementRenderInfo renderInfo,
-			MinimapElementGraphics graphics, MultiBufferSource.BufferSource buffers) {
+			MinimapElementGraphics graphics, xaero.lib.client.graphics.XaeroBufferProvider buffers) {
 		MinimapRoutePainter.paint(new XaeroGraphics(graphics), element, depth, optionalScale, partialX, partialZ,
 				outOfBounds);
 		return true;
 	}
 
 	@Override
-	public void preRender(MinimapElementRenderInfo renderInfo, MultiBufferSource.BufferSource buffers,
+	public void preRender(MinimapElementRenderInfo renderInfo, xaero.lib.client.graphics.XaeroBufferProvider buffers,
 			MultiTextureRenderTypeRendererProvider renderTypes) {
 	}
 
 	@Override
-	public void postRender(MinimapElementRenderInfo renderInfo, MultiBufferSource.BufferSource buffers,
+	public void postRender(MinimapElementRenderInfo renderInfo, xaero.lib.client.graphics.XaeroBufferProvider buffers,
 			MultiTextureRenderTypeRendererProvider renderTypes) {
 	}
 
